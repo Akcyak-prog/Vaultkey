@@ -6,6 +6,7 @@
   const listEl = document.getElementById("popupList");
   const lockedEl = document.getElementById("popupLocked");
   const statusEl = document.getElementById("popupStatus");
+  const hotkeyEl = document.getElementById("popupHotkey");
   const unlockBtn = document.getElementById("popupUnlockBtn");
 
   let entries = [];
@@ -14,6 +15,7 @@
   async function refresh() {
     try {
       const status = await invoke("get_status");
+      hotkeyEl.textContent = status.hotkey || "Alt+A";
       if (!status.unlocked) {
         listEl.classList.add("hidden");
         lockedEl.classList.remove("hidden");
@@ -27,6 +29,7 @@
       const res = await invoke("list_entries", {
         query: searchInput.value || "",
         tag: null,
+        favoritesOnly: false,
       });
       entries = res.entries;
       selectedIndex = 0;
@@ -57,7 +60,7 @@
 
       const title = document.createElement("div");
       title.className = "entry-title";
-      title.textContent = entry.title;
+      title.textContent = (entry.favorite ? "★ " : "") + entry.title;
       left.appendChild(title);
 
       const sub = document.createElement("div");
@@ -68,6 +71,22 @@
 
       const right = document.createElement("div");
       right.className = "entry-actions";
+
+      if (entry.has_totp) {
+        const totpBtn = document.createElement("button");
+        totpBtn.className = "btn btn-sm";
+        totpBtn.textContent = "2FA";
+        totpBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          try {
+            const res = await invoke("copy_entry_totp", { id: entry.id });
+            statusEl.textContent = `Код ${res.code} скопирован (${res.seconds_remaining} сек.)`;
+          } catch (e) {
+            statusEl.textContent = String(e);
+          }
+        };
+        right.appendChild(totpBtn);
+      }
 
       if (entry.username) {
         const userBtn = document.createElement("button");
@@ -144,6 +163,7 @@
   listen("vault-locked", refresh);
   listen("vault-unlocked", refresh);
   listen("vault-updated", refresh);
+  listen("settings-updated", refresh);
 
   refresh();
 })();

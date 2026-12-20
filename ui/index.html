@@ -68,6 +68,7 @@
       </div>
       <div class="topbar-actions">
         <button id="newEntryBtn" class="btn btn-primary">+ Новая запись</button>
+        <button id="auditBtn" class="btn">Аудит</button>
         <button id="settingsBtn" class="btn">Настройки</button>
         <button id="lockBtn" class="btn">Заблокировать</button>
       </div>
@@ -85,11 +86,11 @@
 
     <footer class="statusbar">
       <span id="statusCount">Записей: 0</span>
-      <span>Быстрый вызов: <span class="kbd">Alt+A</span> · Закрытие окна сворачивает в трей</span>
+      <span>Быстрый вызов: <span id="statusHotkey" class="kbd">Alt+A</span> · Закрытие сворачивает в трей</span>
     </footer>
   </div>
 
-  <!-- Entry Create / Edit Modal with Integrated Password Generator -->
+  <!-- Entry Create / Edit Modal -->
   <div id="entryModal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
@@ -104,6 +105,11 @@
           <label for="entryTitle">Название сервиса *</label>
           <input id="entryTitle" class="input" placeholder="Например: GitHub" required />
         </div>
+
+        <label class="checkbox-row">
+          <input id="entryFavorite" type="checkbox" />
+          Закрепить в избранном (всегда вверху списка и быстрого поиска)
+        </label>
 
         <div class="field">
           <label for="entryUsername">Логин / Email</label>
@@ -146,6 +152,15 @@
         </div>
 
         <div class="field">
+          <label for="entryTotp">Ключ 2FA / TOTP (необязательно — Base32 или otpauth://...)</label>
+          <input
+            id="entryTotp"
+            class="input input-mono"
+            placeholder="Например: JBSWY3DPEHPK3PXP или otpauth://totp/..."
+          />
+        </div>
+
+        <div class="field">
           <label for="entryTags">Теги (через запятую)</label>
           <input id="entryTags" class="input" placeholder="работа, почта, финансы" />
           <div id="quickTagsBox" class="quick-tags"></div>
@@ -171,39 +186,126 @@
     </div>
   </div>
 
+  <!-- Security Audit Modal -->
+  <div id="auditModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Проверка безопасности</h2>
+        <button id="closeAuditModalBtn" class="btn btn-sm">Закрыть</button>
+      </div>
+
+      <div class="audit-summary">
+        <div class="audit-kpi">
+          <div id="auditScoreVal" class="audit-kpi-val">—</div>
+          <div class="audit-kpi-label">Оценка</div>
+        </div>
+        <div class="audit-kpi">
+          <div id="auditWeakCount" class="audit-kpi-val danger">0</div>
+          <div class="audit-kpi-label">Слабые</div>
+        </div>
+        <div class="audit-kpi">
+          <div id="auditReusedCount" class="audit-kpi-val warn">0</div>
+          <div class="audit-kpi-label">Повторы</div>
+        </div>
+        <div class="audit-kpi">
+          <div id="auditOldCount" class="audit-kpi-val warn">0</div>
+          <div class="audit-kpi-label">Старые</div>
+        </div>
+      </div>
+
+      <div id="auditDetails"></div>
+    </div>
+  </div>
+
   <!-- Settings Modal -->
   <div id="settingsModal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
-        <h2>Настройки</h2>
+        <h2>Настройки VaultKey</h2>
         <button id="closeSettingsModalBtn" class="btn btn-sm">Закрыть</button>
       </div>
 
       <form id="settingsForm">
-        <div class="field">
-          <label for="autoLockInput">Автоблокировка при простое (минуты)</label>
-          <input id="autoLockInput" type="number" min="1" max="120" class="input" value="25" />
-        </div>
+        <div class="section-card">
+          <div class="section-title">Основные параметры и хоткей</div>
 
-        <div class="field">
-          <label for="clipboardClearInput">Автоочистка буфера обмена после копирования пароля (секунды, 0 — выкл.)</label>
-          <input id="clipboardClearInput" type="number" min="0" max="300" class="input" value="30" />
-        </div>
+          <div class="field">
+            <label for="hotkeyInput">Глобальная комбинация быстрого поиска</label>
+            <input
+              id="hotkeyInput"
+              class="input input-mono"
+              placeholder="Alt+A, Ctrl+Shift+Space, Ctrl+Alt+K"
+            />
+          </div>
 
+          <div class="grid-2">
+            <div class="field">
+              <label for="autoLockInput">Автоблокировка (мин.)</label>
+              <input id="autoLockInput" type="number" min="1" max="120" class="input" value="25" />
+            </div>
+            <div class="field">
+              <label for="clipboardClearInput">Очистка буфера (сек., 0 — выкл.)</label>
+              <input id="clipboardClearInput" type="number" min="0" max="300" class="input" value="30" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="auditStaleInput">Считать пароль старым через (дней, 0 — выкл.)</label>
+            <input id="auditStaleInput" type="number" min="0" max="3650" class="input" value="180" />
+          </div>
+
+          <label class="checkbox-row">
+            <input id="autostartCheckbox" type="checkbox" />
+            Запускать вместе с системой
+          </label>
+          <label class="checkbox-row">
+            <input id="startMinimizedCheckbox" type="checkbox" />
+            При автозапуске открывать сразу свёрнутым в трей
+          </label>
+
+          <div id="settingsError" class="error-msg"></div>
+          <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки</button>
+        </div>
+      </form>
+
+      <!-- Change Master Password -->
+      <div class="section-card">
+        <div class="section-title">Смена мастер-пароля</div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="currMasterInput">Текущий мастер-пароль</label>
+            <input id="currMasterInput" type="password" class="input" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="newMasterInput">Новый мастер-пароль (от 8 симв.)</label>
+            <input id="newMasterInput" type="password" class="input" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="newMasterConfirmInput">Повторите новый мастер-пароль</label>
+          <input id="newMasterConfirmInput" type="password" class="input" autocomplete="off" />
+        </div>
+        <div id="changePwError" class="error-msg"></div>
+        <button type="button" id="changePwBtn" class="btn btn-sm btn-primary">Сменить мастер-пароль</button>
+      </div>
+
+      <!-- Import / Export / Backups -->
+      <div class="section-card" style="margin-bottom: 0;">
+        <div class="section-title">Хранилище, импорт и экспорт</div>
         <div class="field">
           <label>Файл зашифрованного хранилища</label>
           <input id="vaultPathDisplay" class="input input-mono" readonly />
-          <div class="input-row" style="margin-top: 8px;">
-            <button type="button" id="openFolderBtn" class="btn btn-sm">Открыть папку</button>
-            <button type="button" id="backupVaultBtn" class="btn btn-sm">Создать резервную копию</button>
-          </div>
         </div>
-
-        <div class="modal-footer">
-          <button type="button" id="cancelSettingsBtn" class="btn">Отмена</button>
-          <button type="submit" class="btn btn-primary">Сохранить настройки</button>
+        <div class="input-row">
+          <button type="button" id="openFolderBtn" class="btn btn-sm">Открыть папку</button>
+          <button type="button" id="backupVaultBtn" class="btn btn-sm">Бэкап (.vlt)</button>
+          <button type="button" id="importVltBtn" class="btn btn-sm">Импорт (.vlt)</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-sm">Экспорт CSV</button>
+          <button type="button" id="importCsvBtn" class="btn btn-sm">Импорт CSV</button>
         </div>
-      </form>
+        <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+        <input id="vltFileInput" type="file" accept=".vlt" class="hidden" />
+      </div>
     </div>
   </div>
 
