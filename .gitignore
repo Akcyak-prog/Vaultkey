@@ -1,0 +1,29 @@
+# Rust / Cargo build artifacts
+src-tauri/target/
+src-tauri/gen/
+
+# Frontend / Node (if you add npm tools later)
+node_modules/
+dist/
+
+# NEVER commit encrypted vaults or backups!
+*.vlt
+*.bak
+*.backup
+vaultkey-backup-*
+
+# Secrets / local environment
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Generated archives
+*.zip

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultKey — Быстрый поиск</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="popup-body">
+  <div class="popup-shell">
+    <div class="popup-header">
+      <span style="color: var(--accent); font-weight: 700;">V</span>
+      <input
+        id="popupSearch"
+        class="popup-search"
+        type="text"
+        placeholder="Поиск пароля по названию, логину или #тегу..."
+        autocomplete="off"
+        autofocus
+      />
+      <span class="popup-hint">Esc</span>
+    </div>
+
+    <div id="popupLocked" class="empty-state hidden" style="padding: 40px 20px;">
+      <h3>Хранилище заблокировано</h3>
+      <p style="margin-bottom: 14px;">Откройте главное окно, чтобы ввести мастер-пароль.</p>
+      <button id="popupUnlockBtn" class="btn btn-primary">Открыть VaultKey</button>
+    </div>
+
+    <div id="popupList" class="popup-list"></div>
+
+    <div class="popup-footer">
+      <span id="popupStatus">Enter — скопировать пароль · ↑↓ — выбор</span>
+      <span><span class="kbd">Alt+A</span></span>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
