@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for VaultKey main and popup windows",
-  "windows": ["main", "popup"],
+  "description": "Default capabilities for VaultKey main, popup, and generator windows",
+  "windows": ["main", "popup", "generator"],
   "permissions": [
     "core:default",
     "global-shortcut:default"

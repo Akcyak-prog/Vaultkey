@@ -38,12 +38,14 @@ struct SessionState {
     last_activity: Instant,
     settings: VaultSettings,
     active_hotkey: String,
+    active_generator_hotkey: String,
 }
 
 impl SessionState {
     fn new(vault_path: PathBuf) -> Self {
         let defaults = VaultSettings::default();
         let active_hotkey = defaults.hotkey.clone();
+        let active_generator_hotkey = defaults.generator_hotkey.clone();
         Self {
             vault_path,
             key: None,
@@ -52,6 +54,7 @@ impl SessionState {
             last_activity: Instant::now(),
             settings: defaults,
             active_hotkey,
+            active_generator_hotkey,
         }
     }
 
@@ -109,9 +112,11 @@ struct AppStatus {
     auto_lock_minutes: u64,
     clipboard_clear_seconds: u64,
     hotkey: String,
+    generator_hotkey: String,
     start_minimized: bool,
     audit_stale_days: u64,
     autostart_enabled: bool,
+    theme: String,
     vault_path: String,
 }
 
@@ -128,9 +133,11 @@ struct UpdateSettingsInput {
     auto_lock_minutes: u64,
     clipboard_clear_seconds: u64,
     hotkey: String,
+    generator_hotkey: String,
     autostart_enabled: bool,
     start_minimized: bool,
     audit_stale_days: u64,
+    theme: String,
 }
 
 fn build_status(session: &SessionState) -> AppStatus {
@@ -140,9 +147,11 @@ fn build_status(session: &SessionState) -> AppStatus {
         auto_lock_minutes: session.settings.auto_lock_minutes,
         clipboard_clear_seconds: session.settings.clipboard_clear_seconds,
         hotkey: session.settings.hotkey.clone(),
+        generator_hotkey: session.settings.generator_hotkey.clone(),
         start_minimized: session.settings.start_minimized,
         audit_stale_days: session.settings.audit_stale_days,
         autostart_enabled: autostart::is_autostart_enabled(),
+        theme: session.settings.theme.clone(),
         vault_path: session.vault_path.to_string_lossy().to_string(),
     }
 }
@@ -161,10 +170,30 @@ fn toggle_popup_window(app: &AppHandle) {
         if is_visible {
             let _ = popup.hide();
         } else {
+            if let Some(gen_win) = app.get_webview_window("generator") {
+                let _ = gen_win.hide();
+            }
             let _ = popup.center();
             let _ = popup.show();
             let _ = popup.set_focus();
             let _ = app.emit("popup-opened", ());
+        }
+    }
+}
+
+fn toggle_generator_window(app: &AppHandle) {
+    if let Some(gen_win) = app.get_webview_window("generator") {
+        let is_visible = gen_win.is_visible().unwrap_or(false);
+        if is_visible {
+            let _ = gen_win.hide();
+        } else {
+            if let Some(popup) = app.get_webview_window("popup") {
+                let _ = popup.hide();
+            }
+            let _ = gen_win.center();
+            let _ = gen_win.show();
+            let _ = gen_win.set_focus();
+            let _ = app.emit("generator-opened", ());
         }
     }
 }
@@ -287,6 +316,8 @@ fn unlock_vault(
 
     let desired_hotkey = parsed.settings.hotkey.clone();
     let old_hotkey = session.active_hotkey.clone();
+    let desired_gen_hotkey = parsed.settings.generator_hotkey.clone();
+    let old_gen_hotkey = session.active_generator_hotkey.clone();
 
     session.settings = parsed.settings.clone();
     session.settings.auto_lock_minutes = session.settings.auto_lock_minutes.clamp(1, 120);
@@ -301,6 +332,11 @@ fn unlock_vault(
     if desired_hotkey != old_hotkey {
         if register_hotkey(&app, Some(&old_hotkey), &desired_hotkey).is_ok() {
             session.active_hotkey = desired_hotkey;
+        }
+    }
+    if desired_gen_hotkey != old_gen_hotkey && desired_gen_hotkey != session.active_hotkey {
+        if register_hotkey(&app, Some(&old_gen_hotkey), &desired_gen_hotkey).is_ok() {
+            session.active_generator_hotkey = desired_gen_hotkey;
         }
     }
 
@@ -650,8 +686,18 @@ fn update_settings(
     }
 
     let new_hotkey = input.hotkey.trim().to_string();
+    let new_gen_hotkey = input.generator_hotkey.trim().to_string();
+    if new_hotkey.eq_ignore_ascii_case(&new_gen_hotkey) {
+        return Err("Комбинации для быстрого поиска и генератора паролей должны различаться".to_string());
+    }
+
     let old_hotkey = session.active_hotkey.clone();
+    let old_gen_hotkey = session.active_generator_hotkey.clone();
     register_hotkey(&app, Some(&old_hotkey), &new_hotkey)?;
+    if let Err(err) = register_hotkey(&app, Some(&old_gen_hotkey), &new_gen_hotkey) {
+        let _ = register_hotkey(&app, Some(&new_hotkey), &old_hotkey);
+        return Err(err);
+    }
 
     autostart::set_autostart(input.autostart_enabled, input.start_minimized)?;
 
@@ -659,8 +705,14 @@ fn update_settings(
         auto_lock_minutes: input.auto_lock_minutes.clamp(1, 120),
         clipboard_clear_seconds: input.clipboard_clear_seconds.clamp(0, 300),
         hotkey: new_hotkey.clone(),
+        generator_hotkey: new_gen_hotkey.clone(),
         start_minimized: input.start_minimized,
         audit_stale_days: input.audit_stale_days.clamp(0, 3650),
+        theme: if input.theme.trim().is_empty() {
+            "teal-dark".to_string()
+        } else {
+            input.theme.trim().to_string()
+        },
     };
 
     if let Some(ref mut data) = session.data {
@@ -668,12 +720,13 @@ fn update_settings(
     }
     session.settings = updated;
     session.active_hotkey = new_hotkey;
+    session.active_generator_hotkey = new_gen_hotkey;
     session.persist()?;
     session.touch();
 
     let status = build_status(&session);
     drop(session);
-    let _ = app.emit("settings-updated", status.hotkey.clone());
+    let _ = app.emit("settings-updated", status.clone());
     Ok(status)
 }
 
@@ -836,9 +889,21 @@ fn import_vault_backup(
 }
 
 #[tauri::command]
+fn copy_raw_text(text: String, clear_after_seconds: Option<u64>) -> Result<(), String> {
+    clipboard::copy_text(text, clear_after_seconds.unwrap_or(30))
+}
+
+#[tauri::command]
 fn hide_popup(app: AppHandle) {
     if let Some(popup) = app.get_webview_window("popup") {
         let _ = popup.hide();
+    }
+}
+
+#[tauri::command]
+fn hide_generator(app: AppHandle) {
+    if let Some(gen_win) = app.get_webview_window("generator") {
+        let _ = gen_win.hide();
     }
 }
 
@@ -879,9 +944,14 @@ pub fn run() {
                 MenuItem::with_id(app, "open", "Открыть хранилище", true, None::<&str>)?;
             let popup_item =
                 MenuItem::with_id(app, "popup", "Быстрый поиск", true, None::<&str>)?;
+            let gen_item =
+                MenuItem::with_id(app, "generator", "Генератор паролей", true, None::<&str>)?;
             let lock_item = MenuItem::with_id(app, "lock", "Заблокировать", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &popup_item, &lock_item, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[&open_item, &popup_item, &gen_item, &lock_item, &quit_item],
+            )?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
@@ -891,6 +961,7 @@ pub fn run() {
                     move |app, event| match event.id.as_ref() {
                         "open" => show_main_window(app),
                         "popup" => toggle_popup_window(app),
+                        "generator" => toggle_generator_window(app),
                         "lock" => lock_and_emit(app, &tray_state),
                         "quit" => {
                             if let Ok(mut s) = tray_state.session.lock() {
@@ -924,21 +995,36 @@ pub fn run() {
                         if event.state() != ShortcutState::Pressed {
                             return;
                         }
-                        let is_match = state_for_hotkey
-                            .session
-                            .lock()
-                            .ok()
-                            .and_then(|s| parse_shortcut(&s.active_hotkey).ok())
-                            .map(|sc| sc == *shortcut)
-                            .unwrap_or(false);
-                        if is_match {
-                            toggle_popup_window(app);
+                        let action = state_for_hotkey.session.lock().ok().and_then(|s| {
+                            if parse_shortcut(&s.active_hotkey)
+                                .ok()
+                                .map(|sc| sc == *shortcut)
+                                .unwrap_or(false)
+                            {
+                                Some("popup")
+                            } else if parse_shortcut(&s.active_generator_hotkey)
+                                .ok()
+                                .map(|sc| sc == *shortcut)
+                                .unwrap_or(false)
+                            {
+                                Some("generator")
+                            } else {
+                                None
+                            }
+                        });
+                        match action {
+                            Some("popup") => toggle_popup_window(app),
+                            Some("generator") => toggle_generator_window(app),
+                            _ => {}
                         }
                     })
                     .build(),
             )?;
 
             if let Err(err) = register_hotkey(app.handle(), None, "Alt+A") {
+                eprintln!("{err}");
+            }
+            if let Err(err) = register_hotkey(app.handle(), None, "Alt+G") {
                 eprintln!("{err}");
             }
 
@@ -994,7 +1080,9 @@ pub fn run() {
             export_csv,
             import_csv,
             import_vault_backup,
+            copy_raw_text,
             hide_popup,
+            hide_generator,
             show_main_and_focus,
         ])
         .run(tauri::generate_context!())

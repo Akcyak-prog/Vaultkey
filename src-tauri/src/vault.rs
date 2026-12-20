@@ -18,6 +18,10 @@ fn default_hotkey() -> String {
     "Alt+A".to_string()
 }
 
+fn default_generator_hotkey() -> String {
+    "Alt+G".to_string()
+}
+
 fn default_auto_lock() -> u64 {
     25
 }
@@ -30,6 +34,10 @@ fn default_audit_stale_days() -> u64 {
     180
 }
 
+fn default_theme() -> String {
+    "teal-dark".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultSettings {
     #[serde(default = "default_auto_lock")]
@@ -38,10 +46,14 @@ pub struct VaultSettings {
     pub clipboard_clear_seconds: u64,
     #[serde(default = "default_hotkey")]
     pub hotkey: String,
+    #[serde(default = "default_generator_hotkey")]
+    pub generator_hotkey: String,
     #[serde(default)]
     pub start_minimized: bool,
     #[serde(default = "default_audit_stale_days")]
     pub audit_stale_days: u64,
+    #[serde(default = "default_theme")]
+    pub theme: String,
 }
 
 impl Default for VaultSettings {
@@ -50,8 +62,10 @@ impl Default for VaultSettings {
             auto_lock_minutes: default_auto_lock(),
             clipboard_clear_seconds: default_clipboard_clear(),
             hotkey: default_hotkey(),
+            generator_hotkey: default_generator_hotkey(),
             start_minimized: false,
             audit_stale_days: default_audit_stale_days(),
+            theme: default_theme(),
         }
     }
 }
