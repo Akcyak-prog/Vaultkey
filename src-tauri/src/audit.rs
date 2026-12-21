@@ -46,7 +46,7 @@ pub fn run_audit(entries: &[VaultEntry], now_unix: u64, stale_days: u64) -> Secu
                 id: entry.id.clone(),
                 title: entry.title.clone(),
                 username: entry.username.clone(),
-                reason: format!("Стойкость: {label} ({score}%)"),
+                reason: format!("Strength: {label} ({score}%)"),
             });
         }
 
@@ -56,7 +56,7 @@ pub fn run_audit(entries: &[VaultEntry], now_unix: u64, stale_days: u64) -> Secu
                     id: entry.id.clone(),
                     title: entry.title.clone(),
                     username: entry.username.clone(),
-                    reason: format!("Используется в {count} записях"),
+                    reason: format!("Reused across {count} entries"),
                 });
             }
         }
@@ -69,7 +69,7 @@ pub fn run_audit(entries: &[VaultEntry], now_unix: u64, stale_days: u64) -> Secu
                     id: entry.id.clone(),
                     title: entry.title.clone(),
                     username: entry.username.clone(),
-                    reason: format!("Не менялся {age_days} дн."),
+                    reason: format!("Unchanged for {age_days} days"),
                 });
             }
         }
@@ -122,7 +122,7 @@ mod tests {
     fn detects_weak_reused_and_old() {
         let now = 200 * 86_400;
         let entries = vec![
-            mk("1", "Site A", "123456", 0 + 100, ""),
+            mk("1", "Site A", "123456", 100, ""),
             mk("2", "Site B", "123456", now, "GEZDGNBVGY3TQOJQ"),
             mk("3", "Site C", "A9!kL2#mP8$qR4%vX7&z", now, "GEZDGNBVGY3TQOJQ"),
         ];

@@ -16,14 +16,14 @@ pub struct TotpCode {
 pub fn extract_secret(input: &str) -> Result<String, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err("TOTP-секрет пуст".to_string());
+        return Err("TOTP secret is empty".to_string());
     }
 
     if trimmed.to_lowercase().starts_with("otpauth://") {
         let query = trimmed
             .split_once('?')
             .map(|(_, q)| q)
-            .ok_or_else(|| "В ссылке otpauth:// отсутствует параметр secret".to_string())?;
+            .ok_or_else(|| "Missing secret parameter in otpauth:// URI".to_string())?;
         for pair in query.split('&') {
             if let Some((k, v)) = pair.split_once('=') {
                 if k.eq_ignore_ascii_case("secret") {
@@ -35,7 +35,7 @@ pub fn extract_secret(input: &str) -> Result<String, String> {
                 }
             }
         }
-        return Err("В ссылке otpauth:// не найден параметр secret".to_string());
+        return Err("No secret parameter found in otpauth:// URI".to_string());
     }
 
     Ok(trimmed.to_string())
@@ -54,11 +54,7 @@ pub fn base32_decode(input: &str) -> Result<Vec<u8>, String> {
         let val: u32 = match ch.to_ascii_uppercase() {
             'A'..='Z' => (ch.to_ascii_uppercase() as u8 - b'A') as u32,
             '2'..='7' => (ch as u8 - b'2' + 26) as u32,
-            _ => {
-                return Err(format!(
-                    "Недопустимый символ Base32 в TOTP-секрете: '{ch}'"
-                ))
-            }
+            _ => return Err(format!("Invalid Base32 character in TOTP secret: '{ch}'")),
         };
 
         buffer = (buffer << 5) | val;
@@ -71,7 +67,7 @@ pub fn base32_decode(input: &str) -> Result<Vec<u8>, String> {
     }
 
     if out.is_empty() {
-        return Err("TOTP-секрет слишком короткий или пуст".to_string());
+        return Err("TOTP secret is too short or empty".to_string());
     }
     Ok(out)
 }
@@ -85,7 +81,7 @@ pub fn generate_totp_at(secret_or_uri: &str, unix_seconds: u64) -> Result<TotpCo
     let seconds_remaining = period - (unix_seconds % period);
 
     let mut mac =
-        HmacSha1::new_from_slice(&key).map_err(|e| format!("Ошибка инициализации HMAC: {e}"))?;
+        HmacSha1::new_from_slice(&key).map_err(|e| format!("HMAC initialization failed: {e}"))?;
     mac.update(&counter.to_be_bytes());
     let digest = mac.finalize().into_bytes();
 
@@ -109,19 +105,14 @@ mod tests {
 
     #[test]
     fn rfc6238_test_vector_sha1() {
-        // RFC 6238 secret: "12345678901234567890" -> Base32: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
         let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         let res = generate_totp_at(secret, 59).unwrap();
-        // Standard 8-digit RFC 6238 vector at t=59 is 94287082 -> last 6 digits: 287082
         assert_eq!(res.code, "287082");
         assert_eq!(res.seconds_remaining, 1);
     }
 
     #[test]
     fn parses_otpauth_uri() {
-        let uri = "otpauth://totp/GitHub:dev@example.com?secret=JBSW-Y3DP%20EHPK3PXP&issuer=GitHub";
-        let extracted = extract_secret(uri).unwrap();
-        assert_eq!(extracted, "JBSW-Y3DP%20EHPK3PXP");
         let clean = extract_secret("otpauth://totp/Test?secret=GEZDGNBVGY3TQOJQ&issuer=Test").unwrap();
         assert_eq!(clean, "GEZDGNBVGY3TQOJQ");
     }

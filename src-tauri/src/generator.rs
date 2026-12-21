@@ -41,7 +41,7 @@ pub struct GeneratedPassword {
 
 pub fn generate_password(opts: &GeneratorOptions) -> Result<GeneratedPassword, String> {
     if opts.length < 4 || opts.length > 128 {
-        return Err("Длина пароля должна быть от 4 до 128 символов".to_string());
+        return Err("Password length must be between 4 and 128 characters".to_string());
     }
 
     let mut groups: Vec<Vec<char>> = Vec::new();
@@ -74,7 +74,7 @@ pub fn generate_password(opts: &GeneratorOptions) -> Result<GeneratedPassword, S
     }
 
     if groups.is_empty() {
-        return Err("Выберите хотя бы один тип символов".to_string());
+        return Err("Select at least one character set".to_string());
     }
 
     let mut pool: Vec<char> = Vec::new();
@@ -131,20 +131,20 @@ pub fn estimate_strength(password: &str) -> (&'static str, u8) {
     }
 
     if len == 0 || pool_size == 0.0 {
-        return ("Нет", 0);
+        return ("None", 0);
     }
 
     let entropy = (len as f64) * pool_size.log2();
     let score = ((entropy / 128.0) * 100.0).round().clamp(5.0, 100.0) as u8;
 
     let label = if entropy < 40.0 {
-        "Слабый"
+        "Weak"
     } else if entropy < 64.0 {
-        "Средний"
+        "Fair"
     } else if entropy < 90.0 {
-        "Надёжный"
+        "Strong"
     } else {
-        "Очень надёжный"
+        "Very Strong"
     };
 
     (label, score)

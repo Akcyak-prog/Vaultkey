@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultKey — Password Generator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="popup-body">
+  <div class="popup-shell gen-win-shell">
+    <div class="popup-header">
+      <span class="gen-win-title">Password Generator</span>
+      <span class="popup-hint">Esc</span>
+    </div>
+
+    <div class="gen-win-body">
+      <div class="gen-win-output">
+        <div id="genWinPassword" class="gen-win-password">••••••••••••</div>
+        <div class="gen-win-actions">
+          <button id="genWinRegenBtn" class="btn btn-sm" title="Generate new (Space)">Regenerate</button>
+          <button id="genWinCopyBtn" class="btn btn-sm btn-primary" title="Copy (Enter)">Copy</button>
+        </div>
+      </div>
+
+      <div class="gen-win-strength-row">
+        <span id="genWinStrengthLabel">—</span>
+        <span>Length: <strong id="genWinLengthLabel">20</strong></span>
+      </div>
+      <div class="strength-bar" style="margin-top: 6px; margin-bottom: 14px;">
+        <div id="genWinStrengthFill" class="strength-fill"></div>
+      </div>
+
+      <input id="genWinLength" type="range" min="4" max="64" value="20" class="range-slider" />
+
+      <div class="gen-options" style="margin-top: 12px;">
+        <label><input type="checkbox" id="genWinLower" checked /> Lowercase (a–z)</label>
+        <label><input type="checkbox" id="genWinUpper" checked /> Uppercase (A–Z)</label>
+        <label><input type="checkbox" id="genWinDigits" checked /> Digits (0–9)</label>
+        <label><input type="checkbox" id="genWinSymbols" checked /> Symbols (!@#$...)</label>
+        <label style="grid-column: span 2;">
+          <input type="checkbox" id="genWinExcludeAmbiguous" /> Exclude ambiguous characters (O, 0, l, 1, I)
+        </label>
+      </div>
+
+      <div id="genWinError" class="error-msg"></div>
+    </div>
+
+    <div class="popup-footer">
+      <span id="genWinStatus">Enter — copy · Space — regenerate</span>
+      <span><span id="genWinHotkey" class="kbd">Alt+G</span></span>
+    </div>
+  </div>
+  <script src="generator.js"></script>
+</body>
+</html>

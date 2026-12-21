@@ -12,10 +12,19 @@
   let entries = [];
   let selectedIndex = 0;
 
+  function applyTheme(themeId) {
+    if (!themeId) return;
+    document.documentElement.setAttribute("data-theme", themeId);
+    localStorage.setItem("vaultkey-theme", themeId);
+  }
+
+  applyTheme(localStorage.getItem("vaultkey-theme") || "teal-dark");
+
   async function refresh() {
     try {
       const status = await invoke("get_status");
       hotkeyEl.textContent = status.hotkey || "Alt+A";
+      if (status.theme) applyTheme(status.theme);
       if (!status.unlocked) {
         listEl.classList.add("hidden");
         lockedEl.classList.remove("hidden");
@@ -45,7 +54,7 @@
       const empty = document.createElement("div");
       empty.className = "empty-state";
       empty.style.padding = "32px 16px";
-      empty.textContent = "Ничего не найдено";
+      empty.textContent = "No matching entries";
       listEl.appendChild(empty);
       return;
     }
@@ -65,8 +74,11 @@
 
       const sub = document.createElement("div");
       sub.className = "entry-user";
-      const tagsText = entry.tags && entry.tags.length ? " · " + entry.tags.map((t) => `#${t}`).join(" ") : "";
-      sub.textContent = (entry.username || "Без логина") + tagsText;
+      const tagsText =
+        entry.tags && entry.tags.length
+          ? " · " + entry.tags.map((t) => `#${t}`).join(" ")
+          : "";
+      sub.textContent = (entry.username || "No login") + tagsText;
       left.appendChild(sub);
 
       const right = document.createElement("div");
@@ -80,7 +92,7 @@
           ev.stopPropagation();
           try {
             const res = await invoke("copy_entry_totp", { id: entry.id });
-            statusEl.textContent = `Код ${res.code} скопирован (${res.seconds_remaining} сек.)`;
+            statusEl.textContent = `Code ${res.code} copied (${res.seconds_remaining}s left)`;
           } catch (e) {
             statusEl.textContent = String(e);
           }
@@ -91,18 +103,18 @@
       if (entry.username) {
         const userBtn = document.createElement("button");
         userBtn.className = "btn btn-sm";
-        userBtn.textContent = "Логин";
+        userBtn.textContent = "Login";
         userBtn.onclick = async (ev) => {
           ev.stopPropagation();
           await invoke("copy_entry_username", { id: entry.id });
-          statusEl.textContent = "Логин скопирован";
+          statusEl.textContent = "Login copied";
         };
         right.appendChild(userBtn);
       }
 
       const pwBtn = document.createElement("button");
       pwBtn.className = "btn btn-sm btn-primary";
-      pwBtn.textContent = "Пароль";
+      pwBtn.textContent = "Password";
       pwBtn.onclick = (ev) => {
         ev.stopPropagation();
         copyPassword(entry.id);
@@ -154,7 +166,7 @@
 
   listen("popup-opened", () => {
     searchInput.value = "";
-    statusEl.textContent = "Enter — скопировать пароль · ↑↓ — выбор";
+    statusEl.textContent = "Enter — copy password · ↑↓ — navigate";
     refresh().then(() => {
       if (!searchInput.disabled) searchInput.focus();
     });

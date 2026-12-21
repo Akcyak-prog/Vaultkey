@@ -13,22 +13,30 @@ use generator::{GeneratedPassword, GeneratorOptions};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
-use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri::{AppHandle, Emitter, Manager, State};
 use totp::TotpCode;
 use vault::{
-    collect_all_tags, default_vault_path, delete_entry as vault_delete_entry, filter_entries,
-    now_unix, toggle_favorite as vault_toggle_favorite, upsert_entry as vault_upsert_entry,
-    write_atomic, EntrySummary, SaveEntryInput, VaultData, VaultEntry, VaultSettings,
+    collect_all_tags, delete_entry as vault_delete_entry, filter_entries, now_unix,
+    toggle_favorite as vault_toggle_favorite, upsert_entry as vault_upsert_entry, write_atomic,
+    EntrySummary, SaveEntryInput, VaultData, VaultEntry, VaultSettings,
 };
 use zeroize::Zeroize;
+
+#[cfg(desktop)]
+use std::process::Command;
+#[cfg(desktop)]
+use std::str::FromStr;
+#[cfg(desktop)]
+use tauri::menu::{Menu, MenuItem};
+#[cfg(desktop)]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+#[cfg(desktop)]
+use tauri::{WebviewUrl, WebviewWindowBuilder, WindowEvent};
+#[cfg(desktop)]
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 struct SessionState {
     vault_path: PathBuf,
@@ -37,14 +45,18 @@ struct SessionState {
     data: Option<VaultData>,
     last_activity: Instant,
     settings: VaultSettings,
+    #[cfg(desktop)]
     active_hotkey: String,
+    #[cfg(desktop)]
     active_generator_hotkey: String,
 }
 
 impl SessionState {
     fn new(vault_path: PathBuf) -> Self {
         let defaults = VaultSettings::default();
+        #[cfg(desktop)]
         let active_hotkey = defaults.hotkey.clone();
+        #[cfg(desktop)]
         let active_generator_hotkey = defaults.generator_hotkey.clone();
         Self {
             vault_path,
@@ -53,7 +65,9 @@ impl SessionState {
             data: None,
             last_activity: Instant::now(),
             settings: defaults,
+            #[cfg(desktop)]
             active_hotkey,
+            #[cfg(desktop)]
             active_generator_hotkey,
         }
     }
@@ -82,17 +96,17 @@ impl SessionState {
         let key = self
             .key
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let salt = self
             .salt
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let data = self
             .data
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
-        let mut json = serde_json::to_vec(data)
-            .map_err(|e| format!("Ошибка сериализации хранилища: {e}"))?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
+        let mut json =
+            serde_json::to_vec(data).map_err(|e| format!("Failed to serialize vault: {e}"))?;
         let encrypted = crypto::encrypt_with_key(&json, key, salt);
         json.zeroize();
         let blob = encrypted?;
@@ -109,6 +123,7 @@ struct AppState {
 struct AppStatus {
     exists: bool,
     unlocked: bool,
+    is_mobile: bool,
     auto_lock_minutes: u64,
     clipboard_clear_seconds: u64,
     hotkey: String,
@@ -144,6 +159,7 @@ fn build_status(session: &SessionState) -> AppStatus {
     AppStatus {
         exists: session.vault_path.exists(),
         unlocked: session.is_unlocked(),
+        is_mobile: cfg!(mobile),
         auto_lock_minutes: session.settings.auto_lock_minutes,
         clipboard_clear_seconds: session.settings.clipboard_clear_seconds,
         hotkey: session.settings.hotkey.clone(),
@@ -156,6 +172,7 @@ fn build_status(session: &SessionState) -> AppStatus {
     }
 }
 
+#[cfg(desktop)]
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -164,6 +181,7 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn toggle_popup_window(app: &AppHandle) {
     if let Some(popup) = app.get_webview_window("popup") {
         let is_visible = popup.is_visible().unwrap_or(false);
@@ -181,6 +199,7 @@ fn toggle_popup_window(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn toggle_generator_window(app: &AppHandle) {
     if let Some(gen_win) = app.get_webview_window("generator") {
         let is_visible = gen_win.is_visible().unwrap_or(false);
@@ -198,6 +217,7 @@ fn toggle_generator_window(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn lock_and_emit(app: &AppHandle, state: &AppState) {
     if let Ok(mut session) = state.session.lock() {
         session.lock();
@@ -205,15 +225,20 @@ fn lock_and_emit(app: &AppHandle, state: &AppState) {
     let _ = app.emit("vault-locked", ());
 }
 
+#[cfg(desktop)]
 fn parse_shortcut(spec: &str) -> Result<Shortcut, String> {
     let trimmed = spec.trim();
     if trimmed.is_empty() {
-        return Err("Комбинация клавиш не может быть пустой".to_string());
+        return Err("Shortcut cannot be empty".to_string());
     }
-    Shortcut::from_str(trimmed)
-        .map_err(|_| format!("Неверный формат комбинации клавиш: «{trimmed}». Пример: Alt+A, Ctrl+Shift+Space, Ctrl+Alt+K"))
+    Shortcut::from_str(trimmed).map_err(|_| {
+        format!(
+            "Invalid shortcut format: '{trimmed}'. Examples: Alt+A, Control+Shift+Space, Control+Alt+K"
+        )
+    })
 }
 
+#[cfg(desktop)]
 fn register_hotkey(app: &AppHandle, old_spec: Option<&str>, new_spec: &str) -> Result<(), String> {
     let new_sc = parse_shortcut(new_spec)?;
     let gs = app.global_shortcut();
@@ -228,13 +253,12 @@ fn register_hotkey(app: &AppHandle, old_spec: Option<&str>, new_spec: &str) -> R
     }
 
     if let Err(err) = gs.register(new_sc) {
-        // Restore old hotkey on failure
         if let Some(old) = old_spec {
             if let Ok(old_sc) = parse_shortcut(old) {
                 let _ = gs.register(old_sc);
             }
         }
-        return Err(format!("Не удалось зарегистрировать хоткей «{new_spec}»: {err}"));
+        return Err(format!("Failed to register shortcut '{new_spec}': {err}"));
     }
     Ok(())
 }
@@ -244,7 +268,7 @@ fn get_status(state: State<'_, AppState>) -> Result<AppStatus, String> {
     let session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     Ok(build_status(&session))
 }
 
@@ -255,21 +279,21 @@ fn create_vault(
     app: AppHandle,
 ) -> Result<AppStatus, String> {
     if master_password.chars().count() < 8 {
-        return Err("Мастер-пароль должен содержать минимум 8 символов".to_string());
+        return Err("Master password must be at least 8 characters long".to_string());
     }
 
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
 
     if session.vault_path.exists() {
-        return Err("Хранилище уже существует. Введите мастер-пароль для входа.".to_string());
+        return Err("Vault already exists. Enter your master password to unlock.".to_string());
     }
 
     let data = VaultData::default();
     let mut json =
-        serde_json::to_vec(&data).map_err(|e| format!("Ошибка сериализации хранилища: {e}"))?;
+        serde_json::to_vec(&data).map_err(|e| format!("Failed to serialize vault: {e}"))?;
     let encrypted = crypto::encrypt_new(&json, &master_password);
     json.zeroize();
     let (key, salt, blob) = encrypted?;
@@ -297,26 +321,30 @@ fn unlock_vault(
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
 
     if !session.vault_path.exists() {
-        return Err("Файл хранилища не найден. Создайте новое хранилище.".to_string());
+        return Err("Vault file not found. Create a new vault first.".to_string());
     }
 
     let raw = fs::read(&session.vault_path)
-        .map_err(|e| format!("Не удалось прочитать файл хранилища: {e}"))?;
+        .map_err(|e| format!("Failed to read vault file: {e}"))?;
 
     let (mut key, salt, mut plaintext) = crypto::decrypt_bytes(&raw, &master_password)?;
     let parsed: VaultData = serde_json::from_slice(&plaintext).map_err(|_| {
         key.zeroize();
         plaintext.zeroize();
-        "Повреждённая структура данных внутри хранилища".to_string()
+        "Corrupted data structure inside vault".to_string()
     })?;
     plaintext.zeroize();
 
+    #[cfg(desktop)]
     let desired_hotkey = parsed.settings.hotkey.clone();
+    #[cfg(desktop)]
     let old_hotkey = session.active_hotkey.clone();
+    #[cfg(desktop)]
     let desired_gen_hotkey = parsed.settings.generator_hotkey.clone();
+    #[cfg(desktop)]
     let old_gen_hotkey = session.active_generator_hotkey.clone();
 
     session.settings = parsed.settings.clone();
@@ -329,14 +357,17 @@ fn unlock_vault(
     session.data = Some(parsed);
     session.touch();
 
-    if desired_hotkey != old_hotkey {
-        if register_hotkey(&app, Some(&old_hotkey), &desired_hotkey).is_ok() {
-            session.active_hotkey = desired_hotkey;
+    #[cfg(desktop)]
+    {
+        if desired_hotkey != old_hotkey {
+            if register_hotkey(&app, Some(&old_hotkey), &desired_hotkey).is_ok() {
+                session.active_hotkey = desired_hotkey;
+            }
         }
-    }
-    if desired_gen_hotkey != old_gen_hotkey && desired_gen_hotkey != session.active_hotkey {
-        if register_hotkey(&app, Some(&old_gen_hotkey), &desired_gen_hotkey).is_ok() {
-            session.active_generator_hotkey = desired_gen_hotkey;
+        if desired_gen_hotkey != old_gen_hotkey && desired_gen_hotkey != session.active_hotkey {
+            if register_hotkey(&app, Some(&old_gen_hotkey), &desired_gen_hotkey).is_ok() {
+                session.active_generator_hotkey = desired_gen_hotkey;
+            }
         }
     }
 
@@ -351,7 +382,7 @@ fn lock_vault(state: State<'_, AppState>, app: AppHandle) -> Result<AppStatus, S
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     session.lock();
     let status = build_status(&session);
     drop(session);
@@ -366,35 +397,34 @@ fn change_master_password(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     if new_password.chars().count() < 8 {
-        return Err("Новый мастер-пароль должен содержать минимум 8 символов".to_string());
+        return Err("New master password must be at least 8 characters long".to_string());
     }
 
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
 
     let salt = session
         .salt
-        .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+        .ok_or_else(|| "Vault is locked".to_string())?;
     let current_key = session
         .key
-        .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+        .ok_or_else(|| "Vault is locked".to_string())?;
 
-    // Verify current master password against the active derived key.
     let mut check_key = crypto::derive_key(&current_password, &salt)?;
     let matches = check_key == current_key;
     check_key.zeroize();
     if !matches {
-        return Err("Текущий мастер-пароль указан неверно".to_string());
+        return Err("Current master password is incorrect".to_string());
     }
 
     let data = session
         .data
         .as_ref()
-        .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+        .ok_or_else(|| "Vault is locked".to_string())?;
     let mut json =
-        serde_json::to_vec(data).map_err(|e| format!("Ошибка сериализации хранилища: {e}"))?;
+        serde_json::to_vec(data).map_err(|e| format!("Failed to serialize vault: {e}"))?;
     let encrypted = crypto::encrypt_new(&json, &new_password);
     json.zeroize();
     let (new_key, new_salt, blob) = encrypted?;
@@ -415,7 +445,7 @@ fn touch_activity(state: State<'_, AppState>) -> Result<(), String> {
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     if session.is_unlocked() {
         session.touch();
     }
@@ -432,11 +462,11 @@ fn list_entries(
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     let data = session
         .data
         .as_ref()
-        .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+        .ok_or_else(|| "Vault is locked".to_string())?;
 
     let q = query.unwrap_or_default();
     let fav_only = favorites_only.unwrap_or(false);
@@ -459,17 +489,17 @@ fn get_entry(id: String, state: State<'_, AppState>) -> Result<VaultEntry, Strin
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     let data = session
         .data
         .as_ref()
-        .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+        .ok_or_else(|| "Vault is locked".to_string())?;
     let entry = data
         .entries
         .iter()
         .find(|e| e.id == id)
         .cloned()
-        .ok_or_else(|| "Запись не найдена".to_string())?;
+        .ok_or_else(|| "Entry not found".to_string())?;
     session.touch();
     Ok(entry)
 }
@@ -481,19 +511,18 @@ fn save_entry(
     app: AppHandle,
 ) -> Result<EntrySummary, String> {
     if !input.totp_secret.trim().is_empty() {
-        // Validate TOTP secret upfront so invalid keys are caught immediately.
         totp::generate_totp_at(&input.totp_secret, now_unix())?;
     }
 
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     let saved = {
         let data = session
             .data
             .as_mut()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         vault_upsert_entry(data, input)?
     };
     session.persist()?;
@@ -513,12 +542,12 @@ fn toggle_favorite(
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     let new_val = {
         let data = session
             .data
             .as_mut()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         vault_toggle_favorite(data, &id)?
     };
     session.persist()?;
@@ -529,20 +558,16 @@ fn toggle_favorite(
 }
 
 #[tauri::command]
-fn delete_entry(
-    id: String,
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<(), String> {
+fn delete_entry(id: String, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     {
         let data = session
             .data
             .as_mut()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         vault_delete_entry(data, &id)?;
     }
     session.persist()?;
@@ -558,17 +583,17 @@ fn get_entry_totp(id: String, state: State<'_, AppState>) -> Result<TotpCode, St
         let mut session = state
             .session
             .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+            .map_err(|_| "Internal state lock error".to_string())?;
         let data = session
             .data
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let s = data
             .entries
             .iter()
             .find(|e| e.id == id)
             .map(|e| e.totp_secret.clone())
-            .ok_or_else(|| "Запись не найдена".to_string())?;
+            .ok_or_else(|| "Entry not found".to_string())?;
         session.touch();
         s
     };
@@ -581,18 +606,18 @@ fn copy_entry_totp(id: String, state: State<'_, AppState>) -> Result<TotpCode, S
         let mut session = state
             .session
             .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+            .map_err(|_| "Internal state lock error".to_string())?;
         let clear_after = session.settings.clipboard_clear_seconds.min(30);
         let data = session
             .data
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let s = data
             .entries
             .iter()
             .find(|e| e.id == id)
             .map(|e| e.totp_secret.clone())
-            .ok_or_else(|| "Запись не найдена".to_string())?;
+            .ok_or_else(|| "Entry not found".to_string())?;
         session.touch();
         (s, clear_after)
     };
@@ -607,18 +632,18 @@ fn copy_entry_password(id: String, state: State<'_, AppState>) -> Result<u64, St
         let mut session = state
             .session
             .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+            .map_err(|_| "Internal state lock error".to_string())?;
         let clear_after = session.settings.clipboard_clear_seconds;
         let data = session
             .data
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let pw = data
             .entries
             .iter()
             .find(|e| e.id == id)
             .map(|e| e.password.clone())
-            .ok_or_else(|| "Запись не найдена".to_string())?;
+            .ok_or_else(|| "Entry not found".to_string())?;
         session.touch();
         (pw, clear_after)
     };
@@ -632,17 +657,17 @@ fn copy_entry_username(id: String, state: State<'_, AppState>) -> Result<(), Str
         let mut session = state
             .session
             .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+            .map_err(|_| "Internal state lock error".to_string())?;
         let data = session
             .data
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let u = data
             .entries
             .iter()
             .find(|e| e.id == id)
             .map(|e| e.username.clone())
-            .ok_or_else(|| "Запись не найдена".to_string())?;
+            .ok_or_else(|| "Entry not found".to_string())?;
         session.touch();
         u
     };
@@ -659,12 +684,12 @@ fn run_security_audit(state: State<'_, AppState>) -> Result<SecurityAuditReport,
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     let stale_days = session.settings.audit_stale_days;
     let data = session
         .data
         .as_ref()
-        .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+        .ok_or_else(|| "Vault is locked".to_string())?;
     let report = audit::run_audit(&data.entries, now_unix(), stale_days);
     session.touch();
     Ok(report)
@@ -679,33 +704,39 @@ fn update_settings(
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
 
     if !session.is_unlocked() {
-        return Err("Хранилище заблокировано".to_string());
+        return Err("Vault is locked".to_string());
     }
 
     let new_hotkey = input.hotkey.trim().to_string();
     let new_gen_hotkey = input.generator_hotkey.trim().to_string();
-    if new_hotkey.eq_ignore_ascii_case(&new_gen_hotkey) {
-        return Err("Комбинации для быстрого поиска и генератора паролей должны различаться".to_string());
-    }
 
-    let old_hotkey = session.active_hotkey.clone();
-    let old_gen_hotkey = session.active_generator_hotkey.clone();
-    register_hotkey(&app, Some(&old_hotkey), &new_hotkey)?;
-    if let Err(err) = register_hotkey(&app, Some(&old_gen_hotkey), &new_gen_hotkey) {
-        let _ = register_hotkey(&app, Some(&new_hotkey), &old_hotkey);
-        return Err(err);
+    #[cfg(desktop)]
+    {
+        if new_hotkey.eq_ignore_ascii_case(&new_gen_hotkey) {
+            return Err(
+                "Quick Search and Password Generator shortcuts must be different".to_string(),
+            );
+        }
+        let old_hotkey = session.active_hotkey.clone();
+        let old_gen_hotkey = session.active_generator_hotkey.clone();
+        register_hotkey(&app, Some(&old_hotkey), &new_hotkey)?;
+        if let Err(err) = register_hotkey(&app, Some(&old_gen_hotkey), &new_gen_hotkey) {
+            let _ = register_hotkey(&app, Some(&new_hotkey), &old_hotkey);
+            return Err(err);
+        }
+        autostart::set_autostart(input.autostart_enabled, input.start_minimized)?;
+        session.active_hotkey = new_hotkey.clone();
+        session.active_generator_hotkey = new_gen_hotkey.clone();
     }
-
-    autostart::set_autostart(input.autostart_enabled, input.start_minimized)?;
 
     let updated = VaultSettings {
         auto_lock_minutes: input.auto_lock_minutes.clamp(1, 120),
         clipboard_clear_seconds: input.clipboard_clear_seconds.clamp(0, 300),
-        hotkey: new_hotkey.clone(),
-        generator_hotkey: new_gen_hotkey.clone(),
+        hotkey: new_hotkey,
+        generator_hotkey: new_gen_hotkey,
         start_minimized: input.start_minimized,
         audit_stale_days: input.audit_stale_days.clamp(0, 3650),
         theme: if input.theme.trim().is_empty() {
@@ -719,8 +750,6 @@ fn update_settings(
         data.settings = updated.clone();
     }
     session.settings = updated;
-    session.active_hotkey = new_hotkey;
-    session.active_generator_hotkey = new_gen_hotkey;
     session.persist()?;
     session.touch();
 
@@ -732,44 +761,42 @@ fn update_settings(
 
 #[tauri::command]
 fn open_vault_folder(state: State<'_, AppState>) -> Result<(), String> {
-    let dir = {
-        let session = state
-            .session
-            .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
-        session
-            .vault_path
-            .parent()
-            .map(|p| p.to_path_buf())
-            .ok_or_else(|| "Не удалось определить папку хранилища".to_string())?
-    };
-    fs::create_dir_all(&dir).map_err(|e| format!("Не удалось создать папку: {e}"))?;
-    open_dir_in_os(&dir)
-}
-
-fn open_dir_in_os(dir: &PathBuf) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
+    #[cfg(desktop)]
     {
+        let dir = {
+            let session = state
+                .session
+                .lock()
+                .map_err(|_| "Internal state lock error".to_string())?;
+            session
+                .vault_path
+                .parent()
+                .map(|p| p.to_path_buf())
+                .ok_or_else(|| "Failed to resolve vault directory".to_string())?
+        };
+        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create directory: {e}"))?;
+        #[cfg(target_os = "windows")]
         Command::new("explorer")
-            .arg(dir)
+            .arg(&dir)
             .spawn()
-            .map_err(|e| format!("Не удалось открыть проводник: {e}"))?;
-    }
-    #[cfg(target_os = "linux")]
-    {
+            .map_err(|e| format!("Failed to open Explorer: {e}"))?;
+        #[cfg(target_os = "linux")]
         Command::new("xdg-open")
-            .arg(dir)
+            .arg(&dir)
             .spawn()
-            .map_err(|e| format!("Не удалось открыть папку: {e}"))?;
-    }
-    #[cfg(target_os = "macos")]
-    {
+            .map_err(|e| format!("Failed to open folder: {e}"))?;
+        #[cfg(target_os = "macos")]
         Command::new("open")
-            .arg(dir)
+            .arg(&dir)
             .spawn()
-            .map_err(|e| format!("Не удалось открыть Finder: {e}"))?;
+            .map_err(|e| format!("Failed to open Finder: {e}"))?;
+        Ok(())
     }
-    Ok(())
+    #[cfg(not(desktop))]
+    {
+        let _ = state;
+        Err("Opening folders is only supported on desktop".to_string())
+    }
 }
 
 #[tauri::command]
@@ -778,18 +805,18 @@ fn export_vault_backup(state: State<'_, AppState>) -> Result<String, String> {
         let session = state
             .session
             .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+            .map_err(|_| "Internal state lock error".to_string())?;
         if !session.vault_path.exists() {
-            return Err("Файл хранилища ещё не создан".to_string());
+            return Err("Vault file has not been created yet".to_string());
         }
         let parent = session
             .vault_path
             .parent()
-            .ok_or_else(|| "Не удалось определить папку хранилища".to_string())?;
+            .ok_or_else(|| "Failed to resolve vault directory".to_string())?;
         let name = format!("vaultkey-backup-{}.vlt", now_unix());
         (session.vault_path.clone(), parent.join(name))
     };
-    fs::copy(&src, &dest).map_err(|e| format!("Не удалось создать резервную копию: {e}"))?;
+    fs::copy(&src, &dest).map_err(|e| format!("Failed to create backup: {e}"))?;
     Ok(dest.to_string_lossy().to_string())
 }
 
@@ -799,26 +826,25 @@ fn export_csv(state: State<'_, AppState>) -> Result<String, String> {
         let mut session = state
             .session
             .lock()
-            .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+            .map_err(|_| "Internal state lock error".to_string())?;
         let parent = session
             .vault_path
             .parent()
-            .ok_or_else(|| "Не удалось определить папку хранилища".to_string())?
+            .ok_or_else(|| "Failed to resolve vault directory".to_string())?
             .to_path_buf();
         let data = session
             .data
             .as_ref()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         let csv = csv_io::export_entries_to_csv(&data.entries);
         session.touch();
         (csv, parent.join(format!("vaultkey-export-{}.csv", now_unix())))
     };
 
     if let Some(parent) = out_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Ошибка создания папки: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
     }
-    fs::write(&out_path, csv_text.as_bytes())
-        .map_err(|e| format!("Не удалось сохранить CSV: {e}"))?;
+    fs::write(&out_path, csv_text.as_bytes()).map_err(|e| format!("Failed to save CSV: {e}"))?;
     Ok(out_path.to_string_lossy().to_string())
 }
 
@@ -834,12 +860,12 @@ fn import_csv(
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     {
         let data = session
             .data
             .as_mut()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         data.entries.extend(imported);
     }
     session.persist()?;
@@ -860,7 +886,7 @@ fn import_vault_backup(
     b_key.zeroize();
     let parsed: VaultData = serde_json::from_slice(&plaintext).map_err(|_| {
         plaintext.zeroize();
-        "Повреждённая структура данных внутри резервной копии".to_string()
+        "Corrupted data structure inside backup file".to_string()
     })?;
     plaintext.zeroize();
 
@@ -868,12 +894,12 @@ fn import_vault_backup(
     let mut session = state
         .session
         .lock()
-        .map_err(|_| "Внутренняя ошибка состояния".to_string())?;
+        .map_err(|_| "Internal state lock error".to_string())?;
     {
         let data = session
             .data
             .as_mut()
-            .ok_or_else(|| "Хранилище заблокировано".to_string())?;
+            .ok_or_else(|| "Vault is locked".to_string())?;
         for mut entry in parsed.entries {
             if data.entries.iter().any(|e| e.id == entry.id) {
                 entry.id = uuid::Uuid::new_v4().to_string();
@@ -895,147 +921,205 @@ fn copy_raw_text(text: String, clear_after_seconds: Option<u64>) -> Result<(), S
 
 #[tauri::command]
 fn hide_popup(app: AppHandle) {
+    #[cfg(desktop)]
     if let Some(popup) = app.get_webview_window("popup") {
         let _ = popup.hide();
     }
+    #[cfg(not(desktop))]
+    let _ = app;
 }
 
 #[tauri::command]
 fn hide_generator(app: AppHandle) {
+    #[cfg(desktop)]
     if let Some(gen_win) = app.get_webview_window("generator") {
         let _ = gen_win.hide();
     }
+    #[cfg(not(desktop))]
+    let _ = app;
 }
 
 #[tauri::command]
 fn show_main_and_focus(app: AppHandle) {
+    #[cfg(desktop)]
     show_main_window(&app);
+    #[cfg(not(desktop))]
+    let _ = app;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(desktop)]
     let start_minimized_arg = std::env::args().any(|a| a == "--minimized");
-    let vault_path = default_vault_path().expect("failed to resolve app data directory");
-    let app_state = AppState {
-        session: Arc::new(Mutex::new(SessionState::new(vault_path))),
-    };
-    let state_for_timer = app_state.clone();
-    let state_for_tray = app_state.clone();
-    let state_for_hotkey = app_state.clone();
 
-    tauri::Builder::default()
-        .manage(app_state)
-        .on_window_event(|window, event| {
-            // Keep app running in system tray when closing main or popup window.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        })
+    let builder = tauri::Builder::default();
+
+    #[cfg(desktop)]
+    let builder = builder.on_window_event(|window, event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            let _ = window.hide();
+        }
+    });
+
+    builder
         .setup(move |app| {
-            if start_minimized_arg {
-                if let Some(main_win) = app.get_webview_window("main") {
-                    let _ = main_win.hide();
+            // Resolve vault path cross-platform (Desktop uses standard data dir, Mobile uses app sandbox dir)
+            #[cfg(desktop)]
+            let vault_path = vault::default_vault_path().expect("failed to resolve app data directory");
+            #[cfg(not(desktop))]
+            let vault_path = app
+                .path()
+                .app_data_dir()
+                .expect("failed to resolve mobile app data directory")
+                .join("vault.vlt");
+
+            let app_state = AppState {
+                session: Arc::new(Mutex::new(SessionState::new(vault_path))),
+            };
+            let state_for_timer = app_state.clone();
+            app.manage(app_state.clone());
+
+            #[cfg(desktop)]
+            {
+                let state_for_tray = app_state.clone();
+                let state_for_hotkey = app_state.clone();
+
+                // Create Quick Search & standalone Generator windows dynamically on desktop only
+                let _ = WebviewWindowBuilder::new(
+                    app,
+                    "popup",
+                    WebviewUrl::App("popup.html".into()),
+                )
+                .title("VaultKey — Quick Search")
+                .inner_size(580.0, 440.0)
+                .resizable(false)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .center()
+                .visible(false)
+                .build()?;
+
+                let _ = WebviewWindowBuilder::new(
+                    app,
+                    "generator",
+                    WebviewUrl::App("generator.html".into()),
+                )
+                .title("VaultKey — Password Generator")
+                .inner_size(460.0, 390.0)
+                .resizable(false)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .center()
+                .visible(false)
+                .build()?;
+
+                if start_minimized_arg {
+                    if let Some(main_win) = app.get_webview_window("main") {
+                        let _ = main_win.hide();
+                    }
                 }
-            }
 
-            // System tray menu
-            let open_item =
-                MenuItem::with_id(app, "open", "Открыть хранилище", true, None::<&str>)?;
-            let popup_item =
-                MenuItem::with_id(app, "popup", "Быстрый поиск", true, None::<&str>)?;
-            let gen_item =
-                MenuItem::with_id(app, "generator", "Генератор паролей", true, None::<&str>)?;
-            let lock_item = MenuItem::with_id(app, "lock", "Заблокировать", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
-            let menu = Menu::with_items(
-                app,
-                &[&open_item, &popup_item, &gen_item, &lock_item, &quit_item],
-            )?;
+                // System tray menu
+                let open_item = MenuItem::with_id(app, "open", "Open Vault", true, None::<&str>)?;
+                let popup_item =
+                    MenuItem::with_id(app, "popup", "Quick Search", true, None::<&str>)?;
+                let gen_item =
+                    MenuItem::with_id(app, "generator", "Password Generator", true, None::<&str>)?;
+                let lock_item = MenuItem::with_id(app, "lock", "Lock Vault", true, None::<&str>)?;
+                let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+                let menu = Menu::with_items(
+                    app,
+                    &[&open_item, &popup_item, &gen_item, &lock_item, &quit_item],
+                )?;
 
-            let mut tray_builder = TrayIconBuilder::new()
-                .menu(&menu)
-                .tooltip("VaultKey")
-                .on_menu_event({
-                    let tray_state = state_for_tray.clone();
-                    move |app, event| match event.id.as_ref() {
-                        "open" => show_main_window(app),
-                        "popup" => toggle_popup_window(app),
-                        "generator" => toggle_generator_window(app),
-                        "lock" => lock_and_emit(app, &tray_state),
-                        "quit" => {
-                            if let Ok(mut s) = tray_state.session.lock() {
-                                s.lock();
+                let mut tray_builder = TrayIconBuilder::new()
+                    .menu(&menu)
+                    .tooltip("VaultKey")
+                    .on_menu_event({
+                        let tray_state = state_for_tray.clone();
+                        move |app, event| match event.id.as_ref() {
+                            "open" => show_main_window(app),
+                            "popup" => toggle_popup_window(app),
+                            "generator" => toggle_generator_window(app),
+                            "lock" => lock_and_emit(app, &tray_state),
+                            "quit" => {
+                                if let Ok(mut s) = tray_state.session.lock() {
+                                    s.lock();
+                                }
+                                app.exit(0);
                             }
-                            app.exit(0);
-                        }
-                        _ => {}
-                    }
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        show_main_window(tray.app_handle());
-                    }
-                });
-
-            if let Some(icon) = app.default_window_icon() {
-                tray_builder = tray_builder.icon(icon.clone());
-            }
-            tray_builder.build(app)?;
-
-            // Global hotkey plugin supporting dynamic re-registration
-            app.handle().plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(move |app, shortcut, event| {
-                        if event.state() != ShortcutState::Pressed {
-                            return;
-                        }
-                        let action = state_for_hotkey.session.lock().ok().and_then(|s| {
-                            if parse_shortcut(&s.active_hotkey)
-                                .ok()
-                                .map(|sc| sc == *shortcut)
-                                .unwrap_or(false)
-                            {
-                                Some("popup")
-                            } else if parse_shortcut(&s.active_generator_hotkey)
-                                .ok()
-                                .map(|sc| sc == *shortcut)
-                                .unwrap_or(false)
-                            {
-                                Some("generator")
-                            } else {
-                                None
-                            }
-                        });
-                        match action {
-                            Some("popup") => toggle_popup_window(app),
-                            Some("generator") => toggle_generator_window(app),
                             _ => {}
                         }
                     })
-                    .build(),
-            )?;
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            show_main_window(tray.app_handle());
+                        }
+                    });
 
-            if let Err(err) = register_hotkey(app.handle(), None, "Alt+A") {
-                eprintln!("{err}");
-            }
-            if let Err(err) = register_hotkey(app.handle(), None, "Alt+G") {
-                eprintln!("{err}");
+                if let Some(icon) = app.default_window_icon() {
+                    tray_builder = tray_builder.icon(icon.clone());
+                }
+                tray_builder.build(app)?;
+
+                // Global hotkeys
+                app.handle().plugin(
+                    tauri_plugin_global_shortcut::Builder::new()
+                        .with_handler(move |app, shortcut, event| {
+                            if event.state() != ShortcutState::Pressed {
+                                return;
+                            }
+                            let action = state_for_hotkey.session.lock().ok().and_then(|s| {
+                                if parse_shortcut(&s.active_hotkey)
+                                    .ok()
+                                    .map(|sc| sc == *shortcut)
+                                    .unwrap_or(false)
+                                {
+                                    Some("popup")
+                                } else if parse_shortcut(&s.active_generator_hotkey)
+                                    .ok()
+                                    .map(|sc| sc == *shortcut)
+                                    .unwrap_or(false)
+                                {
+                                    Some("generator")
+                                } else {
+                                    None
+                                }
+                            });
+                            match action {
+                                Some("popup") => toggle_popup_window(app),
+                                Some("generator") => toggle_generator_window(app),
+                                _ => {}
+                            }
+                        })
+                        .build(),
+                )?;
+
+                if let Err(err) = register_hotkey(app.handle(), None, "Alt+A") {
+                    eprintln!("{err}");
+                }
+                if let Err(err) = register_hotkey(app.handle(), None, "Alt+G") {
+                    eprintln!("{err}");
+                }
             }
 
-            // Background auto-lock watcher
+            // Background auto-lock watcher (works on both desktop and mobile)
             let app_handle = app.handle().clone();
             thread::spawn(move || loop {
                 thread::sleep(Duration::from_secs(15));
                 let should_lock = {
                     if let Ok(mut session) = state_for_timer.session.lock() {
                         if session.is_unlocked() {
-                            let timeout = Duration::from_secs(session.settings.auto_lock_minutes * 60);
+                            let timeout =
+                                Duration::from_secs(session.settings.auto_lock_minutes * 60);
                             if session.last_activity.elapsed() >= timeout {
                                 session.lock();
                                 true

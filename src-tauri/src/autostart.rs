@@ -1,3 +1,4 @@
+#[cfg(desktop)]
 use std::env;
 
 #[cfg(target_os = "windows")]
@@ -8,6 +9,7 @@ use std::fs;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
+#[cfg(desktop)]
 const APP_REG_NAME: &str = "VaultKey";
 
 #[cfg(target_os = "windows")]
@@ -16,17 +18,16 @@ const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(target_os = "linux")]
 fn desktop_file_path() -> Result<PathBuf, String> {
     let base = dirs::config_dir()
-        .ok_or_else(|| "Не удалось определить папку ~/.config".to_string())?;
+        .ok_or_else(|| "Failed to locate user config directory (~/.config)".to_string())?;
     Ok(base.join("autostart").join("vaultkey.desktop"))
 }
 
 pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<(), String> {
-    let exe = env::current_exe()
-        .map_err(|e| format!("Не удалось определить путь к исполняемому файлу: {e}"))?;
-    let exe_str = exe.to_string_lossy().to_string();
-
     #[cfg(target_os = "windows")]
     {
+        let exe = env::current_exe()
+            .map_err(|e| format!("Failed to determine executable path: {e}"))?;
+        let exe_str = exe.to_string_lossy().to_string();
         if enabled {
             let value = if start_minimized {
                 format!("\"{exe_str}\" --minimized")
@@ -36,10 +37,10 @@ pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<(), String>
             let output = Command::new("reg")
                 .args(["add", RUN_KEY, "/v", APP_REG_NAME, "/t", "REG_SZ", "/d", &value, "/f"])
                 .output()
-                .map_err(|e| format!("Ошибка запуска reg.exe: {e}"))?;
+                .map_err(|e| format!("Failed to invoke reg.exe: {e}"))?;
             if !output.status.success() {
                 return Err(format!(
-                    "Не удалось добавить в автозапуск: {}",
+                    "Failed to enable autostart: {}",
                     String::from_utf8_lossy(&output.stderr)
                 ));
             }
@@ -53,11 +54,14 @@ pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<(), String>
 
     #[cfg(target_os = "linux")]
     {
+        let exe = env::current_exe()
+            .map_err(|e| format!("Failed to determine executable path: {e}"))?;
+        let exe_str = exe.to_string_lossy().to_string();
         let path = desktop_file_path()?;
         if enabled {
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)
-                    .map_err(|e| format!("Не удалось создать папку autostart: {e}"))?;
+                    .map_err(|e| format!("Failed to create autostart directory: {e}"))?;
             }
             let exec_line = if start_minimized {
                 format!("\"{exe_str}\" --minimized")
@@ -68,7 +72,7 @@ pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<(), String>
                 "[Desktop Entry]\nType=Application\nName=VaultKey\nExec={exec_line}\nX-GNOME-Autostart-enabled=true\n"
             );
             fs::write(&path, content)
-                .map_err(|e| format!("Не удалось записать файл автозапуска: {e}"))?;
+                .map_err(|e| format!("Failed to write autostart desktop entry: {e}"))?;
         } else if path.exists() {
             let _ = fs::remove_file(&path);
         }
@@ -77,7 +81,7 @@ pub fn set_autostart(enabled: bool, start_minimized: bool) -> Result<(), String>
 
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        let _ = (enabled, start_minimized, exe_str);
+        let _ = (enabled, start_minimized);
         Ok(())
     }
 }
@@ -94,9 +98,7 @@ pub fn is_autostart_enabled() -> bool {
 
     #[cfg(target_os = "linux")]
     {
-        desktop_file_path()
-            .map(|p| p.exists())
-            .unwrap_or(false)
+        desktop_file_path().map(|p| p.exists()).unwrap_or(false)
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]

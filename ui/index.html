@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>VaultKey</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -18,17 +18,17 @@
       <p id="authSubtitle" class="auth-subtitle"></p>
 
       <div id="createWarning" class="warning-box hidden">
-        Мастер-пароль нигде не сохраняется, не имеет подсказок и не подлежит восстановлению. Если вы его забудете, доступ к данным будет утерян навсегда.
+        Your master password is never saved, has no hints, and cannot be recovered. If you forget it, access to your vault data will be permanently lost.
       </div>
 
       <form id="authForm">
         <div class="field">
-          <label for="masterPasswordInput">Мастер-пароль</label>
+          <label for="masterPasswordInput">Master Password</label>
           <input
             id="masterPasswordInput"
             type="password"
             class="input"
-            placeholder="Введите мастер-пароль"
+            placeholder="Enter master password"
             autocomplete="off"
             autofocus
             required
@@ -36,18 +36,18 @@
         </div>
 
         <div id="confirmPasswordField" class="field hidden">
-          <label for="confirmPasswordInput">Повторите мастер-пароль</label>
+          <label for="confirmPasswordInput">Confirm Master Password</label>
           <input
             id="confirmPasswordInput"
             type="password"
             class="input"
-            placeholder="Повторите мастер-пароль"
+            placeholder="Repeat master password"
             autocomplete="off"
           />
         </div>
 
         <button id="authSubmitBtn" type="submit" class="btn btn-primary btn-full">
-          Войти
+          Unlock
         </button>
         <div id="authError" class="error-msg"></div>
       </form>
@@ -63,14 +63,15 @@
           id="searchInput"
           type="text"
           class="input"
-          placeholder="Поиск по названию, логину или #тегу..."
+          placeholder="Search by title, login, or #tag..."
         />
       </div>
       <div class="topbar-actions">
-        <button id="newEntryBtn" class="btn btn-primary">+ Новая запись</button>
-        <button id="auditBtn" class="btn">Аудит</button>
-        <button id="settingsBtn" class="btn">Настройки</button>
-        <button id="lockBtn" class="btn">Заблокировать</button>
+        <button id="newEntryBtn" class="btn btn-primary">+ New Entry</button>
+        <button id="mobileGenBtn" class="btn mobile-only">Generator</button>
+        <button id="auditBtn" class="btn">Audit</button>
+        <button id="settingsBtn" class="btn">Settings</button>
+        <button id="lockBtn" class="btn">Lock</button>
       </div>
     </header>
 
@@ -79,14 +80,15 @@
     <main class="content">
       <div id="entriesList" class="entries-list"></div>
       <div id="emptyState" class="empty-state hidden">
-        <h3>Записи не найдены</h3>
-        <p>Создайте первую запись или измените фильтр поиска.</p>
+        <h3>No entries found</h3>
+        <p>Create your first entry or adjust your search filter.</p>
       </div>
     </main>
 
     <footer class="statusbar">
-      <span id="statusCount">Записей: 0</span>
-      <span>Быстрый вызов: <span id="statusHotkey" class="kbd">Alt+A</span> · Закрытие сворачивает в трей</span>
+      <span id="statusCount">Entries: 0</span>
+      <span class="desktop-only">Search: <span id="statusHotkey" class="kbd">Alt+A</span> · Generator: <span id="statusGenHotkey" class="kbd">Alt+G</span> · Closing minimizes to tray</span>
+      <span class="mobile-only">Local encrypted vault · VaultKey</span>
     </footer>
   </div>
 
@@ -94,93 +96,95 @@
   <div id="entryModal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
-        <h2 id="entryModalTitle">Новая запись</h2>
-        <button id="closeEntryModalBtn" class="btn btn-sm">Закрыть</button>
+        <h2 id="entryModalTitle">New Entry</h2>
+        <button id="closeEntryModalBtn" type="button" class="btn btn-sm">Close</button>
       </div>
 
-      <form id="entryForm">
-        <input type="hidden" id="entryId" />
+      <form id="entryForm" class="modal-form">
+        <div class="modal-body">
+          <input type="hidden" id="entryId" />
 
-        <div class="field">
-          <label for="entryTitle">Название сервиса *</label>
-          <input id="entryTitle" class="input" placeholder="Например: GitHub" required />
-        </div>
+          <div class="field">
+            <label for="entryTitle">Service Name *</label>
+            <input id="entryTitle" class="input" placeholder="e.g. GitHub" required />
+          </div>
 
-        <label class="checkbox-row">
-          <input id="entryFavorite" type="checkbox" />
-          Закрепить в избранном (всегда вверху списка и быстрого поиска)
-        </label>
+          <label class="checkbox-row">
+            <input id="entryFavorite" type="checkbox" />
+            Pin to favorites (always shown at the top of list and quick search)
+          </label>
 
-        <div class="field">
-          <label for="entryUsername">Логин / Email</label>
-          <input id="entryUsername" class="input" placeholder="user@example.com" />
-        </div>
+          <div class="field">
+            <label for="entryUsername">Login / Email</label>
+            <input id="entryUsername" class="input" placeholder="user@example.com" />
+          </div>
 
-        <div class="field">
-          <label for="entryPassword">Пароль *</label>
-          <div class="input-row">
+          <div class="field">
+            <label for="entryPassword">Password *</label>
+            <div class="input-row">
+              <input
+                id="entryPassword"
+                type="password"
+                class="input input-mono"
+                placeholder="Enter or generate a password"
+                required
+              />
+              <button type="button" id="toggleEntryPasswordBtn" class="btn btn-sm">Show</button>
+              <button type="button" id="generateNowBtn" class="btn btn-sm btn-primary">Generate</button>
+            </div>
+          </div>
+
+          <div class="gen-panel">
+            <div class="gen-header">
+              <span>Password Generator · Length: <strong id="genLengthLabel">20</strong></span>
+              <span id="strengthLabel">—</span>
+            </div>
+            <input id="genLength" type="range" min="4" max="64" value="20" class="range-slider" />
+            <div class="gen-options">
+              <label><input type="checkbox" id="genLower" checked /> Lowercase (a–z)</label>
+              <label><input type="checkbox" id="genUpper" checked /> Uppercase (A–Z)</label>
+              <label><input type="checkbox" id="genDigits" checked /> Digits (0–9)</label>
+              <label><input type="checkbox" id="genSymbols" checked /> Symbols (!@#$...)</label>
+              <label style="grid-column: span 2;">
+                <input type="checkbox" id="genExcludeAmbiguous" /> Exclude ambiguous characters (O, 0, l, 1, I)
+              </label>
+            </div>
+            <div class="strength-bar">
+              <div id="strengthFill" class="strength-fill"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="entryTotp">2FA / TOTP Secret (optional — Base32 or otpauth://...)</label>
             <input
-              id="entryPassword"
-              type="password"
+              id="entryTotp"
               class="input input-mono"
-              placeholder="Введите или сгенерируйте пароль"
-              required
+              placeholder="e.g. JBSWY3DPEHPK3PXP or otpauth://totp/..."
             />
-            <button type="button" id="toggleEntryPasswordBtn" class="btn btn-sm">Показать</button>
-            <button type="button" id="generateNowBtn" class="btn btn-sm btn-primary">Сгенерировать</button>
           </div>
-        </div>
 
-        <div class="gen-panel">
-          <div class="gen-header">
-            <span>Генератор паролей · Длина: <strong id="genLengthLabel">20</strong></span>
-            <span id="strengthLabel">—</span>
+          <div class="field">
+            <label for="entryTags">Tags (comma-separated)</label>
+            <input id="entryTags" class="input" placeholder="work, email, finance" />
+            <div id="quickTagsBox" class="quick-tags"></div>
           </div>
-          <input id="genLength" type="range" min="4" max="64" value="20" style="width: 100%;" />
-          <div class="gen-options">
-            <label><input type="checkbox" id="genLower" checked /> Строчные (a–z)</label>
-            <label><input type="checkbox" id="genUpper" checked /> Заглавные (A–Z)</label>
-            <label><input type="checkbox" id="genDigits" checked /> Цифры (0–9)</label>
-            <label><input type="checkbox" id="genSymbols" checked /> Спецсимволы (!@#$...)</label>
-            <label style="grid-column: span 2;">
-              <input type="checkbox" id="genExcludeAmbiguous" /> Исключить похожие символы (O, 0, l, 1, I)
-            </label>
+
+          <div class="field">
+            <label for="entryUrl">Website URL</label>
+            <input id="entryUrl" class="input" placeholder="https://example.com" />
           </div>
-          <div class="strength-bar">
-            <div id="strengthFill" class="strength-fill"></div>
+
+          <div class="field">
+            <label for="entryNotes">Notes</label>
+            <textarea id="entryNotes" class="textarea" placeholder="Additional details"></textarea>
           </div>
-        </div>
 
-        <div class="field">
-          <label for="entryTotp">Ключ 2FA / TOTP (необязательно — Base32 или otpauth://...)</label>
-          <input
-            id="entryTotp"
-            class="input input-mono"
-            placeholder="Например: JBSWY3DPEHPK3PXP или otpauth://totp/..."
-          />
+          <div id="entryError" class="error-msg"></div>
         </div>
-
-        <div class="field">
-          <label for="entryTags">Теги (через запятую)</label>
-          <input id="entryTags" class="input" placeholder="работа, почта, финансы" />
-          <div id="quickTagsBox" class="quick-tags"></div>
-        </div>
-
-        <div class="field">
-          <label for="entryUrl">URL сайта</label>
-          <input id="entryUrl" class="input" placeholder="https://example.com" />
-        </div>
-
-        <div class="field">
-          <label for="entryNotes">Заметка</label>
-          <textarea id="entryNotes" class="textarea" placeholder="Дополнительная информация"></textarea>
-        </div>
-
-        <div id="entryError" class="error-msg"></div>
 
         <div class="modal-footer">
-          <button type="button" id="cancelEntryBtn" class="btn">Отмена</button>
-          <button type="submit" class="btn btn-primary">Сохранить запись</button>
+          <button type="button" id="cancelEntryBtn" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Entry</button>
         </div>
       </form>
     </div>
@@ -190,121 +194,221 @@
   <div id="auditModal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
-        <h2>Проверка безопасности</h2>
-        <button id="closeAuditModalBtn" class="btn btn-sm">Закрыть</button>
+        <h2>Security Audit</h2>
+        <button id="closeAuditModalBtn" type="button" class="btn btn-sm">Close</button>
       </div>
 
-      <div class="audit-summary">
-        <div class="audit-kpi">
-          <div id="auditScoreVal" class="audit-kpi-val">—</div>
-          <div class="audit-kpi-label">Оценка</div>
+      <div class="modal-body">
+        <div class="audit-summary">
+          <div class="audit-kpi">
+            <div id="auditScoreVal" class="audit-kpi-val">—</div>
+            <div class="audit-kpi-label">Score</div>
+          </div>
+          <div class="audit-kpi">
+            <div id="auditWeakCount" class="audit-kpi-val danger">0</div>
+            <div class="audit-kpi-label">Weak</div>
+          </div>
+          <div class="audit-kpi">
+            <div id="auditReusedCount" class="audit-kpi-val warn">0</div>
+            <div class="audit-kpi-label">Reused</div>
+          </div>
+          <div class="audit-kpi">
+            <div id="auditOldCount" class="audit-kpi-val warn">0</div>
+            <div class="audit-kpi-label">Old</div>
+          </div>
         </div>
-        <div class="audit-kpi">
-          <div id="auditWeakCount" class="audit-kpi-val danger">0</div>
-          <div class="audit-kpi-label">Слабые</div>
-        </div>
-        <div class="audit-kpi">
-          <div id="auditReusedCount" class="audit-kpi-val warn">0</div>
-          <div class="audit-kpi-label">Повторы</div>
-        </div>
-        <div class="audit-kpi">
-          <div id="auditOldCount" class="audit-kpi-val warn">0</div>
-          <div class="audit-kpi-label">Старые</div>
-        </div>
-      </div>
 
-      <div id="auditDetails"></div>
+        <div id="auditDetails"></div>
+      </div>
     </div>
   </div>
 
-  <!-- Settings Modal -->
+  <!-- Settings Modal (Sticky Header + Sticky Footer + Unsaved Warning Banner) -->
   <div id="settingsModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div id="settingsModalCard" class="modal">
       <div class="modal-header">
-        <h2>Настройки VaultKey</h2>
-        <button id="closeSettingsModalBtn" class="btn btn-sm">Закрыть</button>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <h2>VaultKey Settings</h2>
+          <span id="unsavedSettingsBadge" class="unsaved-badge hidden">Unsaved changes</span>
+        </div>
+        <button id="closeSettingsModalBtn" type="button" class="btn btn-sm">Close</button>
       </div>
 
-      <form id="settingsForm">
-        <div class="section-card">
-          <div class="section-title">Основные параметры и хоткей</div>
+      <!-- Inline Unsaved Changes Prompt (no browser localhost confirm!) -->
+      <div id="unsavedBanner" class="unsaved-banner hidden">
+        <span class="unsaved-banner-text">You have unsaved settings. What would you like to do?</span>
+        <div class="unsaved-banner-actions">
+          <button type="button" id="unsavedSaveExitBtn" class="btn btn-sm btn-primary">Save &amp; Close</button>
+          <button type="button" id="unsavedDiscardExitBtn" class="btn btn-sm btn-danger">Discard &amp; Close</button>
+          <button type="button" id="unsavedCancelBtn" class="btn btn-sm">Keep Editing</button>
+        </div>
+      </div>
 
-          <div class="field">
-            <label for="hotkeyInput">Глобальная комбинация быстрого поиска</label>
-            <input
-              id="hotkeyInput"
-              class="input input-mono"
-              placeholder="Alt+A, Ctrl+Shift+Space, Ctrl+Alt+K"
-            />
+      <div class="modal-body">
+        <form id="settingsForm">
+          <div class="section-card">
+            <div class="section-title">Color Palette</div>
+            <div id="themeGrid" class="theme-grid"></div>
           </div>
 
+          <div class="section-card">
+            <div class="section-title">General &amp; Security</div>
+
+            <div class="field desktop-only">
+              <label>Quick Search Shortcut</label>
+              <div class="hotkey-recorder">
+                <div id="hotkeyDisplay" class="hotkey-display" tabindex="0" title="Click to record a new shortcut">
+                  Alt+A
+                </div>
+                <button type="button" id="recordHotkeyBtn" class="btn btn-sm btn-primary">Record</button>
+                <button type="button" id="resetHotkeyBtn" class="btn btn-sm">Reset</button>
+              </div>
+            </div>
+
+            <div class="field desktop-only">
+              <label>Password Generator Shortcut (standalone mini-window)</label>
+              <div class="hotkey-recorder">
+                <div id="genHotkeyDisplay" class="hotkey-display" tabindex="0" title="Click to record a new shortcut">
+                  Alt+G
+                </div>
+                <button type="button" id="recordGenHotkeyBtn" class="btn btn-sm btn-primary">Record</button>
+                <button type="button" id="resetGenHotkeyBtn" class="btn btn-sm">Reset</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="autoLockInput">Auto-lock timeout (minutes)</label>
+                <input id="autoLockInput" type="number" min="1" max="120" class="input" value="25" />
+              </div>
+              <div class="field">
+                <label for="clipboardClearInput">Clipboard auto-clear (sec, 0 = off)</label>
+                <input id="clipboardClearInput" type="number" min="0" max="300" class="input" value="30" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="auditStaleInput">Flag passwords older than (days, 0 = off)</label>
+              <input id="auditStaleInput" type="number" min="0" max="3650" class="input" value="180" />
+            </div>
+
+            <label class="checkbox-row desktop-only">
+              <input id="autostartCheckbox" type="checkbox" />
+              Launch automatically at system startup
+            </label>
+            <label class="checkbox-row desktop-only" style="margin-bottom: 0;">
+              <input id="startMinimizedCheckbox" type="checkbox" />
+              Start minimized to system tray on autostart
+            </label>
+
+            <div id="settingsError" class="error-msg"></div>
+          </div>
+        </form>
+
+        <!-- Change Master Password -->
+        <div class="section-card">
+          <div class="section-title">Change Master Password</div>
           <div class="grid-2">
             <div class="field">
-              <label for="autoLockInput">Автоблокировка (мин.)</label>
-              <input id="autoLockInput" type="number" min="1" max="120" class="input" value="25" />
+              <label for="currMasterInput">Current Master Password</label>
+              <input id="currMasterInput" type="password" class="input" autocomplete="off" />
             </div>
             <div class="field">
-              <label for="clipboardClearInput">Очистка буфера (сек., 0 — выкл.)</label>
-              <input id="clipboardClearInput" type="number" min="0" max="300" class="input" value="30" />
+              <label for="newMasterInput">New Master Password (min 8 chars)</label>
+              <input id="newMasterInput" type="password" class="input" autocomplete="off" />
             </div>
           </div>
-
           <div class="field">
-            <label for="auditStaleInput">Считать пароль старым через (дней, 0 — выкл.)</label>
-            <input id="auditStaleInput" type="number" min="0" max="3650" class="input" value="180" />
+            <label for="newMasterConfirmInput">Confirm New Master Password</label>
+            <input id="newMasterConfirmInput" type="password" class="input" autocomplete="off" />
           </div>
-
-          <label class="checkbox-row">
-            <input id="autostartCheckbox" type="checkbox" />
-            Запускать вместе с системой
-          </label>
-          <label class="checkbox-row">
-            <input id="startMinimizedCheckbox" type="checkbox" />
-            При автозапуске открывать сразу свёрнутым в трей
-          </label>
-
-          <div id="settingsError" class="error-msg"></div>
-          <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки</button>
+          <div id="changePwError" class="error-msg"></div>
+          <button type="button" id="changePwBtn" class="btn btn-sm btn-primary">Update Master Password</button>
         </div>
-      </form>
 
-      <!-- Change Master Password -->
-      <div class="section-card">
-        <div class="section-title">Смена мастер-пароля</div>
-        <div class="grid-2">
+        <!-- Import / Export / Backups -->
+        <div class="section-card" style="margin-bottom: 0;">
+          <div class="section-title">Vault Storage, Import &amp; Export</div>
           <div class="field">
-            <label for="currMasterInput">Текущий мастер-пароль</label>
-            <input id="currMasterInput" type="password" class="input" autocomplete="off" />
+            <label>Encrypted Vault File</label>
+            <input id="vaultPathDisplay" class="input input-mono" readonly />
           </div>
-          <div class="field">
-            <label for="newMasterInput">Новый мастер-пароль (от 8 симв.)</label>
-            <input id="newMasterInput" type="password" class="input" autocomplete="off" />
+          <div class="input-row">
+            <button type="button" id="openFolderBtn" class="btn btn-sm desktop-only">Open Folder</button>
+            <button type="button" id="backupVaultBtn" class="btn btn-sm">Backup (.vlt)</button>
+            <button type="button" id="importVltBtn" class="btn btn-sm">Import (.vlt)</button>
+            <button type="button" id="exportCsvBtn" class="btn btn-sm">Export CSV</button>
+            <button type="button" id="importCsvBtn" class="btn btn-sm">Import CSV</button>
           </div>
+          <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+          <input id="vltFileInput" type="file" accept=".vlt" class="hidden" />
         </div>
-        <div class="field">
-          <label for="newMasterConfirmInput">Повторите новый мастер-пароль</label>
-          <input id="newMasterConfirmInput" type="password" class="input" autocomplete="off" />
-        </div>
-        <div id="changePwError" class="error-msg"></div>
-        <button type="button" id="changePwBtn" class="btn btn-sm btn-primary">Сменить мастер-пароль</button>
       </div>
 
-      <!-- Import / Export / Backups -->
-      <div class="section-card" style="margin-bottom: 0;">
-        <div class="section-title">Хранилище, импорт и экспорт</div>
-        <div class="field">
-          <label>Файл зашифрованного хранилища</label>
-          <input id="vaultPathDisplay" class="input input-mono" readonly />
+      <!-- Sticky Footer with Save Settings always visible -->
+      <div class="modal-footer">
+        <button type="button" id="footerCloseSettingsBtn" class="btn">Close</button>
+        <button type="submit" form="settingsForm" id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Standalone Password Generator Modal -->
+  <div id="mobileGenModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Password Generator</h2>
+        <button id="closeMobileGenBtn" type="button" class="btn btn-sm">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="gen-win-output">
+          <div id="mGenPassword" class="gen-win-password">—</div>
+          <div class="gen-win-actions">
+            <button id="mGenRegenBtn" type="button" class="btn btn-sm">Regenerate</button>
+            <button id="mGenCopyBtn" type="button" class="btn btn-sm btn-primary">Copy</button>
+          </div>
         </div>
-        <div class="input-row">
-          <button type="button" id="openFolderBtn" class="btn btn-sm">Открыть папку</button>
-          <button type="button" id="backupVaultBtn" class="btn btn-sm">Бэкап (.vlt)</button>
-          <button type="button" id="importVltBtn" class="btn btn-sm">Импорт (.vlt)</button>
-          <button type="button" id="exportCsvBtn" class="btn btn-sm">Экспорт CSV</button>
-          <button type="button" id="importCsvBtn" class="btn btn-sm">Импорт CSV</button>
+        <div class="gen-win-strength-row">
+          <span>Strength</span>
+          <strong id="mGenStrengthLabel">—</strong>
         </div>
-        <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
-        <input id="vltFileInput" type="file" accept=".vlt" class="hidden" />
+        <div class="strength-bar" style="margin-bottom: 14px;">
+          <div id="mGenStrengthFill" class="strength-fill"></div>
+        </div>
+        <div class="gen-panel" style="margin: 0;">
+          <div class="gen-header">
+            <span>Length: <strong id="mGenLengthLabel">20</strong></span>
+          </div>
+          <input id="mGenLength" type="range" min="4" max="64" value="20" class="range-slider" />
+          <div class="gen-options">
+            <label><input type="checkbox" id="mGenLower" checked /> Lowercase (a–z)</label>
+            <label><input type="checkbox" id="mGenUpper" checked /> Uppercase (A–Z)</label>
+            <label><input type="checkbox" id="mGenDigits" checked /> Digits (0–9)</label>
+            <label><input type="checkbox" id="mGenSymbols" checked /> Symbols (!@#$...)</label>
+            <label><input type="checkbox" id="mGenExcludeAmbiguous" /> Exclude ambiguous (O, 0, l, 1, I)</label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom In-App Confirmation / Prompt Dialog (replaces browser localhost popups) -->
+  <div id="dialogModal" class="modal-backdrop hidden" style="z-index: 150;">
+    <div class="modal dialog-modal">
+      <div class="modal-header">
+        <h2 id="dialogTitle">Confirm</h2>
+        <button id="dialogCloseBtn" type="button" class="btn btn-sm">Close</button>
+      </div>
+      <div class="modal-body">
+        <p id="dialogMessage" style="margin-bottom: 12px;"></p>
+        <div id="dialogInputWrap" class="field hidden" style="margin-bottom: 0;">
+          <label id="dialogInputLabel" for="dialogInput">Password</label>
+          <input id="dialogInput" type="password" class="input" autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="dialogCancelBtn" type="button" class="btn">Cancel</button>
+        <button id="dialogConfirmBtn" type="button" class="btn btn-primary">Confirm</button>
       </div>
     </div>
   </div>

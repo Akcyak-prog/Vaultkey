@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop",
+  "description": "Desktop-only global shortcut capability",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": ["main", "popup", "generator"],
+  "permissions": [
+    "global-shortcut:default"
+  ]
+}

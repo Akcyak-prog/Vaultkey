@@ -1,37 +1,56 @@
-# VaultKey (v0.2.0)
+# VaultKey (v0.6.0)
 
-Кроссплатформенный локальный менеджер паролей на **Rust + Tauri v2**.
+Cross-platform local encrypted password manager built with **Rust + Tauri v2** (Windows, Linux, and Android-ready mobile build).
 
-## Что нового в v0.2.0
+## Features
 
-- **2FA / TOTP-коды (RFC 6238):** офлайн-генерация 6-значных одноразовых кодов по Base32-ключу или ссылке `otpauth://totp/...`. Копирование в 1 клик из главного списка и из быстрого окна.
-- **Избранное:** закрепление записей звёздочкой (`★`) — всегда сверху в списке и в окне быстрого поиска, плюс отдельный фильтр «Избранное».
-- **Проверка безопасности (Аудит):** локальный анализ слабых паролей (энтропия), повторяющихся паролей, старых паролей (порог настраивается) и записей без 2FA.
-- **Смена мастер-пароля:** проверка текущего пароля и полная перешифровка базы новым Argon2id-ключом со свежей солью.
-- **Импорт и экспорт:** резервное копирование и импорт зашифрованных файлов `.vlt`, а также импорт/экспорт CSV (совместимо с Chrome / Edge / Bitwarden).
-- **Автозапуск с системой:** добавление в автозапуск Windows (реестр `HKCU\...\Run`) и Linux (`~/.config/autostart/vaultkey.desktop`) с опцией запуска сразу свёрнутым в трей (`--minimized`).
-- **Настраиваемый глобальный хоткей:** по умолчанию `Alt+A`, можно изменить в Настройках (`Ctrl+Shift+Space`, `Ctrl+Alt+K` и т. д.).
-- **Исправлена сборка установщика Windows:** `"targets": ["nsis"]` в `tauri.conf.json` (в обход ошибки WiX VBScript `2738`).
+- **Zero-knowledge local encryption:** Argon2id key derivation (64 MiB, 3 iterations, 4 lanes) + AES-256-GCM authenticated encryption with fresh random salt and nonce.
+- **No master password recovery:** The master password is never stored, hinted, or recoverable. Locking zeroes keys and decrypted entries from memory (`zeroize`).
+- **Quick Search popup (`Alt+A`, desktop):** Frameless always-on-top search window with tag filtering (`#tag`), pinned favorites first, keyboard navigation (`↑↓` / `Enter` / `Esc`), and one-click copy for passwords, logins, and 2FA codes.
+- **Standalone Password Generator (`Alt+G` on desktop, top bar button on mobile):** Independent generator accessible with configurable length (4–64), character sets, ambiguous character exclusion, strength meter, and clipboard copy.
+- **2FA / TOTP (RFC 6238):** Offline 6-digit code generation from Base32 secrets or `otpauth://totp/...` URIs.
+- **Favorites:** Pin entries with a star (`★`) so they stay at the top of both the main list and Quick Search.
+- **Security Audit:** Local check for weak passwords, reused passwords, outdated passwords (configurable threshold), and entries without 2FA.
+- **Import / Export & Backups:** Encrypted `.vlt` backups & restore (identical format across PC and phone), plus CSV import/export compatible with Chrome, Edge, and Bitwarden.
+- **Customizable Settings:** Interactive shortcut recording (desktop), 6 built-in color palettes, autostart with optional minimized-to-tray launch (desktop), auto-lock timer, clipboard auto-clear, and master password change.
+- **System Tray (desktop):** Closing any window hides it to the tray while keeping global shortcuts active.
+- **Custom in-app dialogs:** Shake animation and inline unsaved warning banner (**Save & Close**, **Discard & Close**, **Keep Editing**) with zero native browser `localhost` popups.
 
-## Тесты и сборка
+## Vault Storage Location
+
+- **Windows:** `%APPDATA%\VaultKey\vault.vlt`
+- **Linux:** `~/.local/share/VaultKey/vault.vlt`
+- **Android / iOS:** Private app sandbox data directory (`app_data_dir()/vault.vlt`)
+
+## What's New in v0.6.0
+
+- **Mobile-ready unified Tauri v2 backend:** Desktop-only crates (`tray-icon`, `global-shortcut`, `dirs`, `arboard`, `autostart`) are cleanly gated via `#[cfg(desktop)]`.
+- **Separated capabilities:** `global-shortcut:default` moved to `src-tauri/capabilities/desktop.json` so mobile builds pass capability checks.
+- **Dynamic desktop windows:** `popup` and `generator` windows are now built dynamically on desktop only (`WebviewWindowBuilder`).
+- **Responsive mobile UI:** Safe-area insets, full-screen modals, touch-friendly action grids, hidden desktop-only controls on phones, WebView clipboard fallback, and a dedicated mobile **Generator** modal.
+- **Android build guide:** See [MOBILE_BUILD.md](MOBILE_BUILD.md) for step-by-step APK build instructions.
+
+## Testing & Building (Desktop)
 
 ```powershell
-# 1. Прогон всех юнит-тестов (криптография, генератор, TOTP, CSV, аудит, поиск)
+# Run unit tests (crypto, generator, TOTP, CSV, audit, vault CRUD)
 cd src-tauri
 cargo test
 
-# 2. Запуск в режиме разработки
+# Run in development mode
 cargo tauri dev
 
-# 3. Сборка release .exe и установщика NSIS
+# Build release executable and NSIS installer (Windows)
 cargo tauri build
 ```
 
-На Linux для сборки пакетов используйте:
+For Linux packages:
 ```bash
 cargo tauri build --bundles deb,appimage
 ```
 
-## Совместимость с v0.1.0
+For Android APK builds, follow [MOBILE_BUILD.md](MOBILE_BUILD.md).
 
-Старые файлы `vault.vlt` открываются без потерь — все новые поля имеют значения по умолчанию.
+## Git Workflow
+
+The repository includes a `.gitignore` that excludes `src-tauri/target/`, `*.vlt` vault files, backups, and zip archives so secrets and build artifacts are never committed.

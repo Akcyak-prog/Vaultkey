@@ -103,22 +103,22 @@ fn find_col(headers: &[String], candidates: &[&str]) -> Option<usize> {
 pub fn import_entries_from_csv(csv_text: &str) -> Result<Vec<VaultEntry>, String> {
     let rows = parse_csv(csv_text);
     if rows.len() < 2 {
-        return Err("CSV-файл пуст или не содержит записей".to_string());
+        return Err("CSV file is empty or contains no entries".to_string());
     }
 
     let headers: Vec<String> = rows[0].iter().map(|h| h.trim().to_lowercase()).collect();
 
-    let title_idx = find_col(&headers, &["title", "name", "название"]);
+    let title_idx = find_col(&headers, &["title", "name"]);
     let url_idx = find_col(&headers, &["url", "login_uri", "website"]);
-    let user_idx = find_col(&headers, &["username", "login_username", "login", "логин"]);
-    let pass_idx = find_col(&headers, &["password", "login_password", "пароль"]);
-    let notes_idx = find_col(&headers, &["notes", "note", "заметка"]);
-    let tags_idx = find_col(&headers, &["tags", "folder", "теги"]);
+    let user_idx = find_col(&headers, &["username", "login_username", "login"]);
+    let pass_idx = find_col(&headers, &["password", "login_password"]);
+    let notes_idx = find_col(&headers, &["notes", "note"]);
+    let tags_idx = find_col(&headers, &["tags", "folder"]);
     let totp_idx = find_col(&headers, &["totp_secret", "login_totp", "totp"]);
     let fav_idx = find_col(&headers, &["favorite"]);
 
     let Some(pass_col) = pass_idx else {
-        return Err("В CSV не найдена колонка пароля (password / login_password)".to_string());
+        return Err("No password column found in CSV (expected password or login_password)".to_string());
     };
 
     let now = now_unix();
@@ -145,17 +145,12 @@ pub fn import_entries_from_csv(csv_text: &str) -> Result<Vec<VaultEntry>, String
             title = if !url.is_empty() {
                 url.clone()
             } else {
-                "Без названия".to_string()
+                "Untitled".to_string()
             };
         }
 
         let raw_tags = get(tags_idx);
-        let tags = normalize_tags(
-            raw_tags
-                .split([';', ','])
-                .map(|s| s.to_string())
-                .collect(),
-        );
+        let tags = normalize_tags(raw_tags.split([';', ',']).map(|s| s.to_string()).collect());
 
         let fav_raw = get(fav_idx);
         let favorite = matches!(fav_raw.as_str(), "1" | "true" | "TRUE" | "yes");
@@ -177,7 +172,7 @@ pub fn import_entries_from_csv(csv_text: &str) -> Result<Vec<VaultEntry>, String
     }
 
     if imported.is_empty() {
-        return Err("В CSV не найдено ни одной подходящей записи с паролем".to_string());
+        return Err("No valid entries with passwords were found in CSV".to_string());
     }
     Ok(imported)
 }

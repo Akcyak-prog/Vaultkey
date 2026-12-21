@@ -1,17 +1,21 @@
+#[cfg(desktop)]
 use arboard::Clipboard;
+#[cfg(desktop)]
 use std::thread;
+#[cfg(desktop)]
 use std::time::Duration;
+#[cfg(desktop)]
 use zeroize::Zeroize;
 
-/// Copies text to the system clipboard.
-/// If `clear_after_seconds > 0`, spawns a background thread that clears the clipboard
-/// only if its content still matches the copied secret.
+/// Copies text to the system clipboard on desktop platforms.
+/// On mobile platforms, returns an error sentinel so the UI uses the WebView clipboard API.
+#[cfg(desktop)]
 pub fn copy_text(secret: String, clear_after_seconds: u64) -> Result<(), String> {
     let mut clipboard =
-        Clipboard::new().map_err(|e| format!("Не удалось открыть буфер обмена: {e}"))?;
+        Clipboard::new().map_err(|e| format!("Failed to access clipboard: {e}"))?;
     clipboard
         .set_text(secret.clone())
-        .map_err(|e| format!("Не удалось скопировать в буфер обмена: {e}"))?;
+        .map_err(|e| format!("Failed to copy to clipboard: {e}"))?;
 
     if clear_after_seconds > 0 {
         let mut expected = secret;
@@ -29,4 +33,9 @@ pub fn copy_text(secret: String, clear_after_seconds: u64) -> Result<(), String>
     }
 
     Ok(())
+}
+
+#[cfg(not(desktop))]
+pub fn copy_text(_secret: String, _clear_after_seconds: u64) -> Result<(), String> {
+    Err("USE_WEB_CLIPBOARD".to_string())
 }

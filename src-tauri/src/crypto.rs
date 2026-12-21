@@ -25,7 +25,7 @@ fn build_argon2() -> Result<Argon2<'static>, String> {
         ARGON2_P_COST,
         Some(KEY_LEN),
     )
-    .map_err(|e| format!("Ошибка параметров Argon2id: {e}"))?;
+    .map_err(|e| format!("Invalid Argon2id parameters: {e}"))?;
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
@@ -36,7 +36,7 @@ pub fn derive_key(password: &str, salt: &[u8; SALT_LEN]) -> Result<[u8; KEY_LEN]
     let mut key = [0u8; KEY_LEN];
     argon2
         .hash_password_into(password.as_bytes(), salt, &mut key)
-        .map_err(|e| format!("Ошибка деривации ключа: {e}"))?;
+        .map_err(|e| format!("Key derivation failed: {e}"))?;
     Ok(key)
 }
 
@@ -59,7 +59,7 @@ pub fn encrypt_with_key(
     salt: &[u8; SALT_LEN],
 ) -> Result<Vec<u8>, String> {
     let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|e| format!("Ошибка инициализации шифра: {e}"))?;
+        .map_err(|e| format!("Failed to initialize cipher: {e}"))?;
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce_bytes);
@@ -67,7 +67,7 @@ pub fn encrypt_with_key(
 
     let ciphertext = cipher
         .encrypt(nonce, plaintext)
-        .map_err(|_| "Не удалось зашифровать хранилище".to_string())?;
+        .map_err(|_| "Failed to encrypt vault data".to_string())?;
 
     let mut out = Vec::with_capacity(HEADER_LEN + ciphertext.len());
     out.extend_from_slice(MAGIC);
@@ -85,13 +85,13 @@ pub fn decrypt_bytes(
     password: &str,
 ) -> Result<([u8; KEY_LEN], [u8; SALT_LEN], Vec<u8>), String> {
     if data.len() < HEADER_LEN + 16 {
-        return Err("Файл хранилища повреждён или имеет неверный формат".to_string());
+        return Err("Vault file is corrupted or has an invalid format".to_string());
     }
     if &data[0..4] != MAGIC {
-        return Err("Неверная сигнатура файла хранилища".to_string());
+        return Err("Invalid vault file signature".to_string());
     }
     if data[4] != FORMAT_VERSION {
-        return Err(format!("Неподдерживаемая версия формата хранилища: {}", data[4]));
+        return Err(format!("Unsupported vault format version: {}", data[4]));
     }
 
     let mut salt = [0u8; SALT_LEN];
@@ -104,13 +104,13 @@ pub fn decrypt_bytes(
     let mut key = derive_key(password, &salt)?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| {
         key.zeroize();
-        format!("Ошибка инициализации шифра: {e}")
+        format!("Failed to initialize cipher: {e}")
     })?;
 
     let nonce = Nonce::from_slice(nonce_bytes);
     let plaintext = cipher.decrypt(nonce, ciphertext).map_err(|_| {
         key.zeroize();
-        "Неверный мастер-пароль или повреждённые данные".to_string()
+        "Incorrect master password or corrupted vault data".to_string()
     })?;
 
     Ok((key, salt, plaintext))
@@ -141,7 +141,7 @@ mod tests {
         let secret = b"top secret vault payload";
         let (_, _, blob) = encrypt_new(secret, "right-password").unwrap();
         let err = decrypt_bytes(&blob, "wrong-password").unwrap_err();
-        assert!(err.contains("Неверный мастер-пароль"));
+        assert!(err.contains("Incorrect master password"));
     }
 
     #[test]

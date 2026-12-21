@@ -267,10 +267,10 @@ pub fn filter_entries(
 pub fn upsert_entry(data: &mut VaultData, input: SaveEntryInput) -> Result<VaultEntry, String> {
     let title = input.title.trim().to_string();
     if title.is_empty() {
-        return Err("Укажите название записи".to_string());
+        return Err("Please enter a service title".to_string());
     }
     if input.password.is_empty() {
-        return Err("Пароль не может быть пустым".to_string());
+        return Err("Password cannot be empty".to_string());
     }
 
     let now = now_unix();
@@ -282,7 +282,7 @@ pub fn upsert_entry(data: &mut VaultData, input: SaveEntryInput) -> Result<Vault
             .entries
             .iter_mut()
             .find(|e| e.id == id)
-            .ok_or_else(|| "Запись не найдена".to_string())?;
+            .ok_or_else(|| "Entry not found".to_string())?;
         let pw_changed = entry.password != input.password;
         entry.title = title;
         entry.username = input.username.trim().to_string();
@@ -322,7 +322,7 @@ pub fn toggle_favorite(data: &mut VaultData, id: &str) -> Result<bool, String> {
         .entries
         .iter_mut()
         .find(|e| e.id == id)
-        .ok_or_else(|| "Запись не найдена".to_string())?;
+        .ok_or_else(|| "Entry not found".to_string())?;
     entry.favorite = !entry.favorite;
     entry.updated_at = now_unix();
     Ok(entry.favorite)
@@ -333,18 +333,19 @@ pub fn delete_entry(data: &mut VaultData, id: &str) -> Result<(), String> {
         .entries
         .iter()
         .position(|e| e.id == id)
-        .ok_or_else(|| "Запись не найдена".to_string())?;
+        .ok_or_else(|| "Entry not found".to_string())?;
     let mut removed = data.entries.remove(pos);
     removed.zeroize();
     Ok(())
 }
 
-/// Returns platform-standard application data directory path:
+/// Returns platform-standard application data directory path on desktop:
 /// - Windows: %APPDATA%\VaultKey\vault.vlt
 /// - Linux:   ~/.local/share/VaultKey/vault.vlt
+#[cfg(desktop)]
 pub fn default_vault_path() -> Result<PathBuf, String> {
     let base = dirs::data_dir()
-        .ok_or_else(|| "Не удалось определить системную папку данных пользователя".to_string())?;
+        .ok_or_else(|| "Failed to locate user data directory".to_string())?;
     Ok(base.join("VaultKey").join("vault.vlt"))
 }
 
@@ -352,19 +353,19 @@ pub fn default_vault_path() -> Result<PathBuf, String> {
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
-            .map_err(|e| format!("Не удалось создать папку хранилища: {e}"))?;
+            .map_err(|e| format!("Failed to create vault directory: {e}"))?;
     }
     let tmp_path = path.with_extension("vlt.tmp");
     {
         let mut f = File::create(&tmp_path)
-            .map_err(|e| format!("Не удалось создать временный файл: {e}"))?;
+            .map_err(|e| format!("Failed to create temporary file: {e}"))?;
         f.write_all(bytes)
-            .map_err(|e| format!("Ошибка записи временного файла: {e}"))?;
+            .map_err(|e| format!("Failed to write temporary file: {e}"))?;
         f.sync_all()
-            .map_err(|e| format!("Ошибка синхронизации файла: {e}"))?;
+            .map_err(|e| format!("Failed to sync file to disk: {e}"))?;
     }
     fs::rename(&tmp_path, path)
-        .map_err(|e| format!("Не удалось сохранить файл хранилища: {e}"))?;
+        .map_err(|e| format!("Failed to replace vault file: {e}"))?;
     Ok(())
 }
 
@@ -448,7 +449,7 @@ mod tests {
             &mut data,
             SaveEntryInput {
                 id: None,
-                title: "Банк".into(),
+                title: "Bank".into(),
                 username: "user".into(),
                 password: "secret".into(),
                 url: "".into(),
@@ -466,7 +467,7 @@ mod tests {
 
         let by_filter = filter_entries(&data.entries, "", Some("finance"), false);
         assert_eq!(by_filter.len(), 1);
-        assert_eq!(by_filter[0].title, "Банк");
+        assert_eq!(by_filter[0].title, "Bank");
 
         let by_text = filter_entries(&data.entries, "example.com", None, false);
         assert_eq!(by_text.len(), 1);
