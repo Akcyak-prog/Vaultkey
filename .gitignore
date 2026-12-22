@@ -27,3 +27,6 @@ desktop.ini
 
 # Generated archives
 *.zip
+*.jks
+*.keystore
+keystore.properties

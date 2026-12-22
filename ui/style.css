@@ -1224,3 +1224,97 @@ body.is-mobile .mobile-only {
     text-align: center;
   }
 }
+
+/* v0.7.0 Monogram Avatars & Mobile Bottom Navigation */
+.entry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.entry-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 15px;
+  color: #ffffff;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.mobile-nav {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 6px 6px max(8px, env(safe-area-inset-bottom));
+  z-index: 40;
+}
+
+.mobile-nav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.mobile-nav-btn.active {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.mobile-nav-icon {
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+@media (max-width: 720px) {
+  .search-wrap .input {
+    border-radius: 999px;
+    padding: 10px 14px;
+  }
+
+  .entry-card {
+    border-radius: 14px;
+    padding: 13px;
+  }
+
+  .entry-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  .statusbar {
+    padding: 5px 14px;
+    justify-content: center;
+  }
+
+  .toast {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+}

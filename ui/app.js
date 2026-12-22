@@ -36,6 +36,33 @@
 
   const el = (id) => document.getElementById(id);
 
+  const AVATAR_COLORS = [
+    "#0f766e", "#1d4ed8", "#6d28d9", "#b45309", "#be123c", "#0369a1", "#15803d", "#4338ca",
+  ];
+
+  function createEntryAvatar(title) {
+    const clean = (title || "?").trim();
+    const initial = clean ? clean[0].toUpperCase() : "?";
+    let hash = 0;
+    for (let i = 0; i < clean.length; i++) {
+      hash = (hash * 31 + clean.charCodeAt(i)) | 0;
+    }
+    const color = AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+    const div = document.createElement("div");
+    div.className = "entry-avatar";
+    div.style.background = color;
+    div.textContent = initial;
+    return div;
+  }
+
+  function setMobileNavActive(activeId) {
+    ["navVaultBtn", "mobileGenBtn", "navAuditBtn", "navSettingsBtn"].forEach((id) => {
+      const btn = el(id);
+      if (btn) btn.classList.toggle("active", id === activeId);
+    });
+  }
+
+
   async function writeWebClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -512,8 +539,12 @@
       };
       actions.appendChild(delBtn);
 
-      card.appendChild(starBtn);
-      card.appendChild(info);
+      const head = document.createElement("div");
+      head.className = "entry-head";
+      head.appendChild(starBtn);
+      head.appendChild(createEntryAvatar(entry.title));
+      head.appendChild(info);
+      card.appendChild(head);
       card.appendChild(actions);
       list.appendChild(card);
     });
@@ -742,6 +773,7 @@
     el("unsavedBanner").classList.add("hidden");
     el("settingsModalCard").classList.remove("shake");
     el("settingsModal").classList.add("hidden");
+    setMobileNavActive("navVaultBtn");
   }
 
   function requestCloseSettingsModal() {
@@ -830,14 +862,39 @@
   const mGenBtn = el("mobileGenBtn");
   if (mGenBtn) {
     mGenBtn.addEventListener("click", () => {
+      setMobileNavActive("mobileGenBtn");
       el("mobileGenModal").classList.remove("hidden");
       generateMobilePassword();
+    });
+  }
+  const navVaultBtn = el("navVaultBtn");
+  if (navVaultBtn) {
+    navVaultBtn.addEventListener("click", () => {
+      setMobileNavActive("navVaultBtn");
+      el("mobileGenModal").classList.add("hidden");
+      el("auditModal").classList.add("hidden");
+      requestCloseSettingsModal();
+    });
+  }
+  const navAuditBtn = el("navAuditBtn");
+  if (navAuditBtn) {
+    navAuditBtn.addEventListener("click", () => {
+      setMobileNavActive("navAuditBtn");
+      openAuditModal();
+    });
+  }
+  const navSettingsBtn = el("navSettingsBtn");
+  if (navSettingsBtn) {
+    navSettingsBtn.addEventListener("click", () => {
+      setMobileNavActive("navSettingsBtn");
+      openSettingsModal();
     });
   }
   const closeMGenBtn = el("closeMobileGenBtn");
   if (closeMGenBtn) {
     closeMGenBtn.addEventListener("click", () => {
       el("mobileGenModal").classList.add("hidden");
+      setMobileNavActive("navVaultBtn");
     });
   }
   const mGenLen = el("mGenLength");
@@ -924,6 +981,7 @@
   // Audit modal
   el("closeAuditModalBtn").addEventListener("click", () => {
     el("auditModal").classList.add("hidden");
+    setMobileNavActive("navVaultBtn");
   });
 
   // Settings modal & unsaved banner

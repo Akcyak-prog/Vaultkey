@@ -1,4 +1,4 @@
-# Building VaultKey for Android (v0.6.0)
+# Building VaultKey for Android (v0.7.0)
 
 VaultKey uses **Tauri v2**, so the same Rust core and HTML/CSS/JS frontend compile to both Desktop (Windows/Linux) and Mobile (Android/iOS). Desktop-only features (`tray-icon`, `global-shortcut`, `arboard`, and `autostart`) are automatically gated with `#[cfg(desktop)]`.
 
@@ -8,63 +8,74 @@ VaultKey uses **Tauri v2**, so the same Rust core and HTML/CSS/JS frontend compi
    ```powershell
    rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
    ```
-2. **Android Studio** (or standalone Android command-line tools):
-   - Install the **Android SDK** (API 34 or 35).
-   - Install **NDK (Side by side)** (e.g., `27.x` or latest LTS).
-   - Install **Android SDK Build-Tools** and **Platform-Tools**.
+2. **Android Studio** with:
+   - **Android SDK**
+   - **NDK (Side by side)**
+   - **Android SDK Build-Tools** and **Platform-Tools**
 3. **Environment variables** (PowerShell, restart terminal after setting):
    ```powershell
    setx JAVA_HOME "C:\Program Files\Android\Android Studio\jbr"
    setx ANDROID_HOME "$env:LOCALAPPDATA\Android\Sdk"
    setx NDK_HOME "$env:LOCALAPPDATA\Android\Sdk\ndk\<YOUR_NDK_VERSION>"
    ```
-   Replace `<YOUR_NDK_VERSION>` with the folder name inside `Sdk\ndk\`.
-4. **Tauri CLI v2** (if not already installed):
-   ```powershell
-   cargo install tauri-cli --version "^2.0.0"
-   ```
 
-## Initialize & Build the APK
+## Step-by-Step Build (v0.7.0)
 
-Run these commands from the root `vaultkey/` folder:
+Run from the root `vaultkey/` folder:
 
 ```powershell
-# 1. Verify desktop tests still pass
+# 1. Verify desktop unit tests pass
 cd src-tauri
 cargo test
 cd ..
 
-# 2. Generate the Android Gradle project once (creates src-tauri/gen/android)
+# 2. Generate all Desktop & Android icons from the bundled 1024x1024 icon
+cargo tauri icon src-tauri\icons\app-icon.png
+
+# 3. Initialize the Android project (only needed once)
 cargo tauri android init
 
-# 3. Build a debug APK for quick installation on your phone
-cargo tauri android build --debug --apk
+# 4. Install Quick Settings Tiles (notification shade) & AutofillService
+powershell -ExecutionPolicy Bypass -File .\android-extras\apply-android-extras.ps1
+
+# 5. Build a slim release APK for modern phones (arm64-v8a)
+cargo tauri android build --apk --split-per-abi --target aarch64
 ```
 
-After the build completes, the APK will be generated under:
-```text
-src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
-```
+The release build uses `[profile.release]` (`strip`, `opt-level = "s"`, `lto`, `panic = "abort"`) to keep the APK compact (~10–25 MB instead of a 500+ MB universal debug APK).
 
-Transfer the `.apk` to your Android phone and install it (you may need to allow "Install unknown apps" for your file manager).
+## Signing the Release APK
 
-For a single architecture (faster build for modern phones):
+Create a keystore **once** (store it outside the Git repo and back it up):
 ```powershell
-cargo tauri android build --debug --apk --target aarch64
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkey -v `
+  -keystore "C:\Users\$env:USERNAME\vaultkey-release.jks" `
+  -keyalg RSA -keysize 2048 -validity 10000 -alias vaultkey
 ```
+
+Align and sign the APK:
+```powershell
+$BT = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0"
+$UNSIGNED = "src-tauri\gen\android\app\build\outputs\apk\arm64\release\app-arm64-release-unsigned.apk"
+& "$BT\zipalign.exe" -p -f 4 $UNSIGNED VaultKey-0.7.0-aligned.apk
+& "$BT\apksigner.bat" sign --ks "C:\Users\$env:USERNAME\vaultkey-release.jks" --ks-key-alias vaultkey --out VaultKey-0.7.0-arm64.apk VaultKey-0.7.0-aligned.apk
+& "$BT\apksigner.bat" verify --verbose VaultKey-0.7.0-arm64.apk
+```
+
+## Enabling Android Ecosystem Features on Your Phone
+
+After installing `VaultKey-0.7.0-arm64.apk`:
+
+1. **Quick Settings Tiles (notification shade):**
+   - Swipe down twice on Android → tap the **Edit (pencil)** button.
+   - Drag **VaultKey** and **Password Gen** into your active quick settings tiles.
+2. **Android Autofill Service:**
+   - Open **Android Settings → Passwords & accounts → Autofill service**.
+   - Select **VaultKey Autofill**.
+   - When you focus a login/password field, Android will show **Unlock VaultKey** above the keyboard to jump straight into your vault.
 
 ## Vault Compatibility & Transfer
 
-- The encrypted `.vlt` file format is **100% identical** between Windows, Linux, and Android.
-- On Android, VaultKey stores `vault.vlt` inside the app's private data directory (`app_data_dir()`).
-- To move your entries from PC to phone:
-  1. On PC, open **Settings → Backup (.vlt)** to create an encrypted backup.
-  2. Copy that `.vlt` file to your phone.
-  3. On Android, create a vault (or open your vault), go to **Settings → Import (.vlt)**, select the file, and enter its master password.
-
-## Notes for Mobile Builds
-
-- `src-tauri/capabilities/desktop.json` isolates `global-shortcut:default` so mobile builds never fail capability checks.
-- Clipboard copying on mobile automatically falls back to WebView `navigator.clipboard.writeText(...)` when `arboard` is not available.
-- On phones, the standalone **Password Generator** is available directly in the top bar (no `Alt+G` hotkey needed).
-- Commit `src-tauri/gen/android/` only if you customize native Android files; otherwise keep it generated locally.
+- The encrypted `.vlt` format is **100% identical** between Windows, Linux, and Android.
+- On PC: **Settings → Backup (.vlt)** → copy file to phone.
+- On Android: **Settings → Import (.vlt)** → enter the PC vault's master password.

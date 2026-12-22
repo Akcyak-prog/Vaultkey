@@ -68,9 +68,8 @@
       </div>
       <div class="topbar-actions">
         <button id="newEntryBtn" class="btn btn-primary">+ New Entry</button>
-        <button id="mobileGenBtn" class="btn mobile-only">Generator</button>
-        <button id="auditBtn" class="btn">Audit</button>
-        <button id="settingsBtn" class="btn">Settings</button>
+        <button id="auditBtn" class="btn desktop-only">Audit</button>
+        <button id="settingsBtn" class="btn desktop-only">Settings</button>
         <button id="lockBtn" class="btn">Lock</button>
       </div>
     </header>
@@ -88,8 +87,28 @@
     <footer class="statusbar">
       <span id="statusCount">Entries: 0</span>
       <span class="desktop-only">Search: <span id="statusHotkey" class="kbd">Alt+A</span> · Generator: <span id="statusGenHotkey" class="kbd">Alt+G</span> · Closing minimizes to tray</span>
-      <span class="mobile-only">Local encrypted vault · VaultKey</span>
+      <span class="mobile-only">Encrypted locally · VaultKey v0.7</span>
     </footer>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav id="mobileNav" class="mobile-nav mobile-only" aria-label="Primary navigation">
+      <button id="navVaultBtn" type="button" class="mobile-nav-btn active">
+        <span class="mobile-nav-icon">🔐</span>
+        <span>Vault</span>
+      </button>
+      <button id="mobileGenBtn" type="button" class="mobile-nav-btn">
+        <span class="mobile-nav-icon">⚡</span>
+        <span>Generator</span>
+      </button>
+      <button id="navAuditBtn" type="button" class="mobile-nav-btn">
+        <span class="mobile-nav-icon">🛡️</span>
+        <span>Audit</span>
+      </button>
+      <button id="navSettingsBtn" type="button" class="mobile-nav-btn">
+        <span class="mobile-nav-icon">⚙️</span>
+        <span>Settings</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Entry Create / Edit Modal -->

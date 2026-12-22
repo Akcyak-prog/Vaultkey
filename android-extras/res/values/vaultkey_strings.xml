@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaultkey_tile_label">VaultKey</string>
+    <string name="vaultkey_gen_tile_label">Password Gen</string>
+    <string name="vaultkey_autofill_label">VaultKey Autofill</string>
+    <string name="vaultkey_autofill_prompt">Unlock VaultKey</string>
+</resources>
