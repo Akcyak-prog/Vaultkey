@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_autofill;
 mod audit;
 mod autostart;
 mod clipboard;

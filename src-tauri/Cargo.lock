@@ -3811,13 +3811,14 @@ dependencies = [
 
 [[package]]
 name = "vaultkey"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "aes-gcm",
  "arboard",
  "argon2",
  "dirs 5.0.1",
  "hmac",
+ "jni",
  "rand",
  "serde",
  "serde_json",

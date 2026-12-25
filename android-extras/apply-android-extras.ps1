@@ -24,10 +24,16 @@ foreach ($sub in @("xml", "drawable", "values")) {
 }
 
 $XmlText = Get-Content -Raw -Encoding UTF8 $Manifest
-if ($XmlText -notmatch "VaultKeyTileService") {
+if ($XmlText -notmatch "VaultKeyAutofillActivity") {
     $Block = @"
 
         <!-- VaultKey Quick Settings Tiles & AutofillService -->
+        <activity
+            android:name=".VaultKeyAutofillActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <service
             android:name=".VaultKeyTileService"
             android:exported="true"

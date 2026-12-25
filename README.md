@@ -1,48 +1,33 @@
-# VaultKey (v0.7.0)
+# VaultKey (v0.8.0)
 
-Cross-platform local encrypted password manager built with **Rust + Tauri v2** (Windows, Linux, and Android).
+Cross-platform local encrypted password manager built with **Rust + Tauri v2** (Linux, Windows, and Android).
 
-## Features
+## What's New in v0.8.0
 
-- **Zero-knowledge local encryption:** Argon2id key derivation (64 MiB, 3 iterations, 4 lanes) + AES-256-GCM authenticated encryption with fresh random salt and nonce.
-- **No master password recovery:** The master password is never stored, hinted, or recoverable. Locking zeroes keys and decrypted entries from memory (`zeroize`).
-- **Quick Search popup (`Alt+A`, desktop):** Frameless always-on-top search window with tag filtering (`#tag`), pinned favorites first, keyboard navigation (`↑↓` / `Enter` / `Esc`), and one-click copy for passwords, logins, and 2FA codes.
-- **Standalone Password Generator (`Alt+G` on desktop, bottom nav / tile on mobile):** Independent generator with configurable length (4–64), character sets, ambiguous character exclusion, strength meter, and clipboard copy.
-- **Android Ecosystem Integration:** Quick Settings Tiles (**VaultKey** and **Password Gen**) in the notification shade plus native **VaultKey AutofillService** registration (via `android-extras/apply-android-extras.ps1`).
-- **2FA / TOTP (RFC 6238):** Offline 6-digit code generation from Base32 secrets or `otpauth://totp/...` URIs.
-- **Favorites & Monogram Avatars:** Pin entries with a star (`★`) and scan lists faster with deterministic monogram badges.
-- **Security Audit:** Local check for weak passwords, reused passwords, outdated passwords (configurable threshold), and entries without 2FA.
-- **Import / Export & Backups:** Encrypted `.vlt` backups & restore (identical format across PC and phone), plus CSV import/export compatible with Chrome, Edge, and Bitwarden.
-- **Customizable Settings:** Interactive shortcut recording (desktop), 6 built-in color palettes, autostart with optional minimized-to-tray launch (desktop), auto-lock timer, clipboard auto-clear, and master password change.
-- **Custom in-app dialogs:** Shake animation and inline unsaved warning banner (**Save & Close**, **Discard & Close**, **Keep Editing**) with zero native browser `localhost` popups.
+- **Real Android Autofill (Rust JNI + native Kotlin Activity):**
+  - Fixed `PendingIntent.FLAG_MUTABLE` requirement for Android 12+.
+  - Fixed `inputType` bitmask checks (`TYPE_MASK_CLASS` / `TYPE_MASK_VARIATION`) and added HTML/hint/idEntry detection for browsers and apps.
+  - Added `src-tauri/src/android_autofill.rs` JNI bridge (zeroizes decrypted vault data immediately after returning entries).
+  - Added native `VaultKeyAutofillActivity.kt` that unlocks `vault.vlt` on a background thread, ranks matching entries by domain/package/favorites, and returns `EXTRA_AUTHENTICATION_RESULT` with `AutofillValue.forText(...)` to fill username and password fields directly.
+- **Arch Linux build guide & bash installer:** Added `ARCH_LINUX_BUILD.md` and `android-extras/apply-android-extras.sh` for building both Linux desktop (AppImage/binary) and Android APK on Arch Linux.
 
-## What's New in v0.7.0
+## Quick Build Commands
 
-- **New VaultKey app icon (`1024×1024`):** Clean emerald shield emblem with adaptive-icon safe margins (`src-tauri/icons/app-icon.png` + desktop `.png`/`.ico` set).
-- **Android ecosystem extras (`android-extras/`):** Ready-to-apply Kotlin **Quick Settings Tiles** (notification shade) and **AutofillService** with an idempotent PowerShell installer script.
-- **Redesigned mobile UX:** Thumb-friendly bottom navigation bar (**Vault**, **Generator**, **Audit**, **Settings**), cleaner topbar, deterministic monogram avatars on entry cards, pill-style controls, and tactile tap feedback.
-- **Smaller release builds:** Added `[profile.release]` (`strip = true`, `opt-level = "s"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`) in `src-tauri/Cargo.toml`.
+### Arch Linux (Desktop + Android)
+See [ARCH_LINUX_BUILD.md](ARCH_LINUX_BUILD.md) for full `pacman`, SDK/NDK, and signing steps.
 
-## Testing & Building (Desktop)
+```bash
+# Desktop tests & Linux build
+cd src-tauri && cargo test && cd ..
+cargo tauri icon src-tauri/icons/app-icon.png
+cargo tauri build --bundles appimage
 
-```powershell
-# Run unit tests (crypto, generator, TOTP, CSV, audit, vault CRUD)
-cd src-tauri
-cargo test
-cd ..
-
-# Regenerate all Desktop & Android icons from app-icon.png
-cargo tauri icon src-tauri\icons\app-icon.png
-
-# Run in development mode
-cargo tauri dev
-
-# Build release executable and NSIS installer (Windows)
-cargo tauri build
+# Android APK build (after SDK/NDK setup)
+cargo tauri android init
+chmod +x android-extras/apply-android-extras.sh
+./android-extras/apply-android-extras.sh
+cargo tauri android build --apk --split-per-abi --target aarch64
 ```
 
-For Android APK builds, Quick Settings Tiles, AutofillService, and signing, see [MOBILE_BUILD.md](MOBILE_BUILD.md).
-
-## Git Workflow
-
-The repository includes a `.gitignore` that excludes `src-tauri/target/`, `*.vlt` vault files, backups, keystores, and zip archives so secrets and build artifacts are never committed.
+### Windows
+See [MOBILE_BUILD.md](MOBILE_BUILD.md) for PowerShell Android instructions (`android-extras/apply-android-extras.ps1`).
