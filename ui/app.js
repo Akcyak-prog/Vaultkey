@@ -88,7 +88,7 @@
   }
 
   // Custom in-app confirmation / password prompt dialog (avoids browser localhost popups)
-  function showDialog({ title, message, confirmLabel = "Confirm", danger = false, inputLabel = null }) {
+  function showDialog({ title, message, confirmLabel = "Confirm", danger = false, inputLabel = null, inputType = "password", inputValue = "" }) {
     return new Promise((resolve) => {
       const modal = el("dialogModal");
       const inputWrap = el("dialogInputWrap");
@@ -105,7 +105,8 @@
       if (inputLabel) {
         el("dialogInputLabel").textContent = inputLabel;
         inputWrap.classList.remove("hidden");
-        input.value = "";
+        input.type = inputType;
+        input.value = inputValue;
       } else {
         inputWrap.classList.add("hidden");
       }
@@ -316,6 +317,9 @@
     state.recordedGenHotkey = state.generatorHotkey;
     if (status.theme) applyTheme(status.theme);
     state.vaultPath = status.vault_path;
+    state.isCustomVaultPath = !!status.is_custom_vault_path;
+    const resetPathBtn = el("resetVaultPathBtn");
+    if (resetPathBtn) resetPathBtn.classList.toggle("hidden", !state.isCustomVaultPath);
     state.isMobile = !!status.is_mobile;
     document.body.classList.toggle("is-mobile", state.isMobile);
     el("statusHotkey").textContent = state.hotkey;
@@ -1029,6 +1033,50 @@
       el("changePwError").textContent = String(err);
     }
   });
+
+
+  const changeVaultPathBtn = el("changeVaultPathBtn");
+  if (changeVaultPathBtn) {
+    changeVaultPathBtn.addEventListener("click", async () => {
+      const nextPath = await showDialog({
+        title: "Change Vault Location",
+        message: "Enter a folder or full .vlt file path (for example a Syncthing or Nextcloud folder). The vault will lock so you can unlock the new location safely.",
+        confirmLabel: "Switch Location",
+        inputLabel: "Folder or .vlt File Path",
+        inputType: "text",
+        inputValue: state.vaultPath || "",
+      });
+      if (!nextPath) return;
+      try {
+        const status = await invoke("set_custom_vault_path", { path: nextPath });
+        forceCloseSettingsModal();
+        applyStatus(status);
+        showToast("Vault location updated");
+      } catch (err) {
+        showToast(String(err));
+      }
+    });
+  }
+
+  const resetVaultPathBtn = el("resetVaultPathBtn");
+  if (resetVaultPathBtn) {
+    resetVaultPathBtn.addEventListener("click", async () => {
+      const ok = await showDialog({
+        title: "Reset Vault Location",
+        message: "Switch back to the default VaultKey data folder? Your custom .vlt file will NOT be deleted.",
+        confirmLabel: "Reset",
+      });
+      if (!ok) return;
+      try {
+        const status = await invoke("reset_vault_path");
+        forceCloseSettingsModal();
+        applyStatus(status);
+        showToast("Switched back to default vault path");
+      } catch (err) {
+        showToast(String(err));
+      }
+    });
+  }
 
   el("openFolderBtn").addEventListener("click", async () => {
     try {

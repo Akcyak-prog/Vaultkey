@@ -79,15 +79,18 @@ fn unlock_and_serialize(vault_path: &str, master_password: &str) -> String {
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
     });
 
-    let json = serde_json::to_string(&AutofillResult {
+    let mut result = AutofillResult {
         ok: true,
         error: None,
         entries: Some(entries),
-    })
-    .unwrap_or_else(|_| r#"{"ok":false,"error":"Serialization error"}"#.to_string());
+    };
+    let json = serde_json::to_string(&result)
+        .unwrap_or_else(|_| r#"{"ok":false,"error":"Serialization error"}"#.to_string());
 
-    for e in &mut entries {
-        e.password.zeroize();
+    if let Some(ref mut list) = result.entries {
+        for e in list {
+            e.password.zeroize();
+        }
     }
 
     json

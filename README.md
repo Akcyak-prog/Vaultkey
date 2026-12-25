@@ -1,7 +1,7 @@
 # VaultKey
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-0.8.0-2dd4bf.svg)
+![Version](https://img.shields.io/badge/version-0.9.0-2dd4bf.svg)
 ![Built with Tauri](https://img.shields.io/badge/Tauri-v2-FFC131.svg)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-informational.svg)
 
@@ -31,6 +31,11 @@ End users do not need Rust, Android Studio, or a terminal. Download prebuilt ins
 | **6 color palettes & custom in-app dialogs** | Yes | Yes |
 | **Backup & restore (`.vlt`) + CSV I/O** | Yes | Yes |
 | **Autostart minimized to tray** | Yes | — |
+
+## What's New in v0.9.0
+
+- **Custom vault location (sync-friendly mode):** Choose any folder or `.vlt` file path (e.g., Syncthing / Nextcloud) via **Settings → Change Location**, persisted in `config.json`.
+- **Android Keystore biometric helper:** Added `android-extras/java/com/local/vaultkey/VaultKeyBiometricHelper.kt` (AES-256-GCM hardware-backed keystore wrapper ready to plug into `BiometricPrompt`).
 
 ## What's New in v0.8.0
 

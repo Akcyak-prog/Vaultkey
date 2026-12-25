@@ -40,7 +40,28 @@ use tauri::{WebviewUrl, WebviewWindowBuilder, WindowEvent};
 #[cfg(desktop)]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct AppConfig {
+    #[serde(default)]
+    custom_vault_path: Option<String>,
+}
+
+fn load_app_config(config_path: &PathBuf) -> AppConfig {
+    fs::read_to_string(config_path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_app_config(config_path: &PathBuf, config: &AppConfig) -> Result<(), String> {
+    let json = serde_json::to_vec_pretty(config)
+        .map_err(|e| format!("Failed to serialize app config: {e}"))?;
+    write_atomic(config_path, &json)
+}
+
 struct SessionState {
+    default_vault_path: PathBuf,
+    config_path: PathBuf,
     vault_path: PathBuf,
     key: Option<[u8; KEY_LEN]>,
     salt: Option<[u8; SALT_LEN]>,
@@ -54,14 +75,16 @@ struct SessionState {
 }
 
 impl SessionState {
-    fn new(vault_path: PathBuf) -> Self {
+    fn new(default_vault_path: PathBuf, config_path: PathBuf, active_vault_path: PathBuf) -> Self {
         let defaults = VaultSettings::default();
         #[cfg(desktop)]
         let active_hotkey = defaults.hotkey.clone();
         #[cfg(desktop)]
         let active_generator_hotkey = defaults.generator_hotkey.clone();
         Self {
-            vault_path,
+            default_vault_path,
+            config_path,
+            vault_path: active_vault_path,
             key: None,
             salt: None,
             data: None,
@@ -135,6 +158,7 @@ struct AppStatus {
     autostart_enabled: bool,
     theme: String,
     vault_path: String,
+    is_custom_vault_path: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -171,6 +195,7 @@ fn build_status(session: &SessionState) -> AppStatus {
         autostart_enabled: autostart::is_autostart_enabled(),
         theme: session.settings.theme.clone(),
         vault_path: session.vault_path.to_string_lossy().to_string(),
+        is_custom_vault_path: session.vault_path != session.default_vault_path,
     }
 }
 
@@ -263,6 +288,58 @@ fn register_hotkey(app: &AppHandle, old_spec: Option<&str>, new_spec: &str) -> R
         return Err(format!("Failed to register shortcut '{new_spec}': {err}"));
     }
     Ok(())
+}
+
+
+#[tauri::command]
+fn set_custom_vault_path(
+    path: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppStatus, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Vault path cannot be empty".to_string());
+    }
+    let candidate = PathBuf::from(trimmed);
+    let final_path = if candidate.is_dir() {
+        candidate.join("vault.vlt")
+    } else {
+        candidate
+    };
+    if let Some(parent) = final_path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Could not create vault folder: {e}"))?;
+        }
+    }
+
+    let status = {
+        let mut session = state.session.lock().map_err(|_| "State lock error".to_string())?;
+        let mut cfg = load_app_config(&session.config_path);
+        cfg.custom_vault_path = Some(final_path.to_string_lossy().to_string());
+        save_app_config(&session.config_path, &cfg)?;
+        session.lock();
+        session.vault_path = final_path;
+        build_status(&session)
+    };
+    let _ = app.emit("vault-locked", ());
+    Ok(status)
+}
+
+#[tauri::command]
+fn reset_vault_path(app: AppHandle, state: State<'_, AppState>) -> Result<AppStatus, String> {
+    let status = {
+        let mut session = state.session.lock().map_err(|_| "State lock error".to_string())?;
+        let mut cfg = load_app_config(&session.config_path);
+        cfg.custom_vault_path = None;
+        save_app_config(&session.config_path, &cfg)?;
+        session.lock();
+        session.vault_path = session.default_vault_path.clone();
+        build_status(&session)
+    };
+    let _ = app.emit("vault-locked", ());
+    Ok(status)
 }
 
 #[tauri::command]
@@ -976,8 +1053,25 @@ pub fn run() {
                 .expect("failed to resolve mobile app data directory")
                 .join("vault.vlt");
 
+            let config_path = vault_path
+                .parent()
+                .map(|p| p.join("config.json"))
+                .unwrap_or_else(|| PathBuf::from("config.json"));
+            let cfg = load_app_config(&config_path);
+            let active_vault_path = cfg
+                .custom_vault_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| vault_path.clone());
+
             let app_state = AppState {
-                session: Arc::new(Mutex::new(SessionState::new(vault_path))),
+                session: Arc::new(Mutex::new(SessionState::new(
+                    vault_path,
+                    config_path,
+                    active_vault_path,
+                ))),
             };
             let state_for_timer = app_state.clone();
             app.manage(app_state.clone());
@@ -1170,6 +1264,8 @@ pub fn run() {
             hide_popup,
             hide_generator,
             show_main_and_focus,
+            set_custom_vault_path,
+            reset_vault_path,
         ])
         .run(tauri::generate_context!())
         .expect("error while running VaultKey");
